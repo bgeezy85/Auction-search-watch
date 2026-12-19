@@ -19,3 +19,11 @@ test("missing or invalid metadata is unavailable, not fabricated",()=>{
   assert.equal(safeListingExtras({...item,title:"Unidentified assorted lot"},now).currentBidCents,null);
   assert.equal(bidText(null),"Price unavailable");
 });
+
+test("LEGO science kits retain the price from the bid count display",()=>{
+  const toy={...item,url:"https://www.equip-bid.com/item/klutz-lego-gadgets-12",title:"Klutz LEGO Gadgets STEM Science Activity Kit 58 Pieces",currentBidCents:100};
+  assert.deepEqual(safeListingExtras(toy,now),{currentBidCents:100,bidCheckedAt:now});
+  const r=collectResultSets([{id:"a",url:keywordURL("lego"),latest:[toy],unread:[toy]}]);
+  assert.equal(r.latest[0].currentBidCents,100);
+  assert.equal(bidText(r.latest[0].currentBidCents),"$1.00");
+});

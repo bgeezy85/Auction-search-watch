@@ -2,7 +2,7 @@ import {ordinaryGoods,allowedListing} from "./core.js";
 // Metadata is limited to clearly ordinary goods and never triggers page reads.
 function ordinaryDetail(title){
   const t=String(title||"").toLowerCase().replace(/[-_+]/g," ");
-  return ordinaryGoods(t)&&/\b(?:desk|chair|sofa|couch|table|workbench|bookcase|bookshelf|dresser|nightstand|refrigerator|dishwasher|washing machine|microwave|toaster|stand mixer|sewing machine|air fryer|vacuum cleaner|computer monitor|laptop|3d printer|laser engraver|garden hose|lawn mower|planter|lamp|rug|wall art|coffee maker|cookware|glassware|housewares|tumbler|mug)\b/i.test(t)
+  return ordinaryGoods(t)&&/\b(?:desk|chair|sofa|couch|table|workbench|bookcase|bookshelf|dresser|nightstand|refrigerator|dishwasher|washing machine|microwave|toaster|stand mixer|sewing machine|air fryer|vacuum cleaner|computer monitor|laptop|3d printer|laser engraver|garden hose|lawn mower|planter|lamp|rug|wall art|coffee maker|cookware|glassware|housewares|tumbler|mug|lego|science activity kit)\b/i.test(t)
     && !/\b(?:tactical|assorted|mixed lot|mystery)\b/i.test(t);
 }
 export function safeListingExtras(item,now=Date.now()){

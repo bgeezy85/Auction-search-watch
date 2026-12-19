@@ -57,3 +57,21 @@ test('only the main listing photo is supplied even if album images exist',()=>{
   const r=scan({images});assert.equal(r.items[0].imageUrl,images[0].src);assert.equal(Object.hasOwn(r.items[0],"lastAlbumImageUrl"),false);
   const unlabeled=scan({images:images.slice(0,2)});assert.equal(Object.hasOwn(unlabeled.items[0],"lastAlbumImageUrl"),false);
 });
+
+test('current bid displayed beside bid count in ordinary-goods search card',()=>{
+  const title='Klutz LEGO Gadgets STEM Science Activity Kit 58 Pieces';
+  const r=scan({items:[[12,title,'Closes Dec 20 at 9:18 PM CST\n'+title+'\n$1\n1 bids\nOpen Box\nBid: $2']]});
+  assert.equal(r.items[0].currentBidCents,100);
+  assert.ok(r.items[0].bidCheckedAt>0);
+  for(const [contents,cents] of [
+    ['$25.50 2 bids\nBid: $27.50',2550],
+    ['$1,250.00\n12 bids\nBid: $1,275.00',125000],
+    ['$1\n0 bids\nBid: $1',null],
+    ['Bid: $2',null],
+    ['Starting bid:\n$2\n1 bids',null],
+    ['$1\n1 bids\nCurrent bid: $2',null],
+    ['Fee $1.50\nBid: $2',null]
+  ]){
+    assert.equal(scan({items:[[12,'Wood table',contents]]}).items[0].currentBidCents,cents,contents);
+  }
+});

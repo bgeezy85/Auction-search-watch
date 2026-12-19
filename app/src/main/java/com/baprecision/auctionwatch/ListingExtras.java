@@ -6,7 +6,7 @@ import org.json.JSONObject;
 
 /** Local optional metadata, never a source of additional listing-page requests. */
 final class ListingExtras {
-    private static final Pattern ORDINARY_ITEM=Pattern.compile("\\b(?:desk|chair|sofa|couch|table|workbench|bookcase|bookshelf|dresser|nightstand|refrigerator|dishwasher|washing machine|microwave|toaster|stand mixer|sewing machine|air fryer|vacuum cleaner|computer monitor|laptop|3d printer|laser engraver|garden hose|lawn mower|planter|lamp|rug|wall art|coffee maker|cookware|glassware|housewares|tumbler|mug)\\b",Pattern.CASE_INSENSITIVE);
+    private static final Pattern ORDINARY_ITEM=Pattern.compile("\\b(?:desk|chair|sofa|couch|table|workbench|bookcase|bookshelf|dresser|nightstand|refrigerator|dishwasher|washing machine|microwave|toaster|stand mixer|sewing machine|air fryer|vacuum cleaner|computer monitor|laptop|3d printer|laser engraver|garden hose|lawn mower|planter|lamp|rug|wall art|coffee maker|cookware|glassware|housewares|tumbler|mug|lego|science activity kit)\\b",Pattern.CASE_INSENSITIVE);
     private static final Pattern EXCLUDED=Pattern.compile("\\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|cartridges?|receivers?|magazines?|glock|ar 15|ak 47|9mm|300 blk|assorted|mixed lot|mystery)\\b",Pattern.CASE_INSENSITIVE);
     private static boolean excluded(String value){return EXCLUDED.matcher(value.replace('-',' ').replace('_',' ').replace('+',' ')).find();}
     private static boolean ordinaryDetail(JSONObject item){
