@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
     final Runnable syncTicker=new Runnable(){public void run(){SettingsSyncJob.now(MainActivity.this);syncHandler.postDelayed(this,120000);}};
     final Handler renderHandler=new Handler(Looper.getMainLooper());final Runnable renderTask=this::render;
     android.content.SharedPreferences p; LinearLayout root,list; TextView status,total,areaSummary; Button clearAllNew,disableArea; EditText input,filter; 
-    Switch auto,notifications; Spinner interval; boolean binding=false;
+    Switch auto,notifications; Spinner interval; boolean binding=false,foreground=false,reviewShowing=false;
     final int[] intervals={15,30,60,120,360};
     final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(prefs,key)->{
         if("syncStatus".equals(key))runOnUiThread(()->{if(syncStatus!=null)syncStatus.setText(p.getString("syncStatus","Not connected"));if(ThemePalette.from(this).dark!=palette.dark)recreate();});
@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);p=Store.prefs(this);CheckJob.createChannel(this);palette.bars(this);
         LinearLayout outer=col();outer.setBackgroundColor(BG);pad(outer,16);
         if(Build.VERSION.SDK_INT>=30)outer.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16),dp(16)+n.top,dp(16),dp(12)+n.bottom);return i;});
-        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid  ·  v1.4.2.4",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
+        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid  ·  v1.4.2.5",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
         LinearLayout nav=row();outer.addView(nav);String[] titles={"Searches","Settings","Sync"};
         for(int i=0;i<titles.length;i++){final int tab=i;Button button=button(titles[i],()->showTab(tab));tabButtons[i]=button;nav.addView(button,new LinearLayout.LayoutParams(0,dp(49),1));}
         ScrollView scroll=new ScrollView(this);homeScroll=scroll;scroll.setFillViewport(true);LinearLayout content=col();scroll.addView(content);outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(outer);
@@ -65,11 +65,11 @@ public class MainActivity extends Activity {
         LinearLayout region=panel();region.addView(text("Search area",17,true));areaSummary=text("",15,false);region.addView(areaSummary);
         region.addView(button("Set ZIP code and radius",this::editArea));disableArea=button("Show all distances",()->{p.edit().putBoolean("radiusEnabled",false).apply();render();});region.addView(disableArea);
         LinearLayout settings=panel();settings.addView(text("Monitoring · Equip-Bid",17,true));
-        auto=new Switch(this);auto.setText("Automatic monitoring");auto.setChecked(p.getBoolean("automatic",true));settings.addView(auto);
+        auto=new Switch(this);auto.setText("Automatic monitoring");auto.setChecked(p.getBoolean("automatic",true));settings.addView(auto);settings.addView(text("Controls scheduled checks. Paused searches stay paused until you choose to enable them.",13,false));
         notifications=new Switch(this);notifications.setText("Phone notifications");notifications.setChecked(p.getBoolean("notifications",true));settings.addView(notifications);
         interval=new Spinner(this);interval.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Every 15 minutes","Every 30 minutes","Every hour","Every 2 hours","Every 6 hours"}));int chosen=1;for(int i=0;i<intervals.length;i++)if(intervals[i]==p.getInt("interval",30))chosen=i;interval.setSelection(chosen);settings.addView(interval);
-        settings.addView(button("Check Equip-Bid now",()->{if(p.getBoolean("equipAccessHold",false)){toast("Equip-Bid denied automated access. Monitoring is paused.");return;}if(CheckJob.rateWait(this)>0){toast("Equip-Bid rate limit: waiting before retrying.");return;}CheckJob.checkNow(this);render();}));status=text("",13,false);settings.addView(status);
-        auto.setOnCheckedChangeListener((v,val)->{p.edit().putBoolean("automatic",val).apply();if(val)CheckJob.ensure(this);else{Store.put(p,"queue",new JSONArray());if(!CheckJob.running)CheckJob.cancel(this);}scheduleRender();});
+        settings.addView(button("Check all enabled searches",()->{if(p.getBoolean("equipAccessHold",false)){toast("Equip-Bid denied automated access. Monitoring is paused.");return;}if(CheckJob.rateWait(this)>0){toast("Equip-Bid rate limit: waiting before retrying.");return;}if(Store.enabledIds(Store.array(p,"searches")).length()==0){toast("No searches are enabled. Review paused searches or use Resume on an individual search.");return;}CheckJob.checkNow(this);render();toast("Enabled searches checked or queued.");}));status=text("",13,false);settings.addView(status);
+        auto.setOnCheckedChangeListener((v,val)->{p.edit().putBoolean("automatic",val).apply();if(val){CheckJob.ensure(this);showMonitoringReview(true);}else{Store.put(p,"queue",new JSONArray());if(!CheckJob.running)CheckJob.cancel(this);}scheduleRender();});
         notifications.setOnCheckedChangeListener((v,val)->{p.edit().putBoolean("notifications",val).apply();if(val)requestNotification();else getSystemService(NotificationManager.class).cancelAll();});
         interval.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> a){}public void onItemSelected(AdapterView<?> a,View v,int pos,long id){if(p.getInt("interval",30)!=intervals[pos]){p.edit().putInt("interval",intervals[pos]).apply();if(p.getBoolean("automatic",true)&&!CheckJob.running&&Store.enabledIds(Store.array(p,"searches")).length()>0)CheckJob.schedule(MainActivity.this,intervals[pos]*60000L,true);}}});
         root=screens[2];
@@ -114,8 +114,8 @@ public class MainActivity extends Activity {
         }catch(Exception e){toast(e.getMessage()==null?"Unable to import settings.":e.getMessage());}}
     }
     void requestNotification(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},20);}
-    @Override protected void onResume(){super.onResume();if(p!=null){p.registerOnSharedPreferenceChangeListener(listener);CheckJob.ensure(this);render();SettingsSyncJob.schedule(this);syncHandler.removeCallbacks(syncTicker);syncHandler.post(syncTicker);}}
-    @Override protected void onPause(){if(p!=null)p.unregisterOnSharedPreferenceChangeListener(listener);renderHandler.removeCallbacks(renderTask);syncHandler.removeCallbacks(syncTicker);super.onPause();}
+    @Override protected void onResume(){super.onResume();foreground=true;if(p!=null){p.registerOnSharedPreferenceChangeListener(listener);CheckJob.ensure(this);render();SettingsSyncJob.schedule(this);syncHandler.removeCallbacks(syncTicker);syncHandler.post(syncTicker);}}
+    @Override protected void onPause(){foreground=false;if(p!=null)p.unregisterOnSharedPreferenceChangeListener(listener);renderHandler.removeCallbacks(renderTask);syncHandler.removeCallbacks(syncTicker);super.onPause();}
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     void add(){
         List<String> urls=Store.searchUrls(input.getText().toString(),"Equip-Bid");
@@ -131,12 +131,50 @@ public class MainActivity extends Activity {
     void modifyGroup(String group,String key,Object value){
         JSONArray list=Store.array(p,"searches");List<JSONObject> members=Store.members(list,group);
         JSONArray queue=Store.array(p,"queue");
-        for(JSONObject x:members){Store.field(x,key,value);String id=x.optString("id");if("paused".equals(key)&&Boolean.TRUE.equals(value))queue=Store.without(queue,id);if("unread".equals(key))getSystemService(NotificationManager.class).cancel(id.hashCode());}
+        for(JSONObject x:members){Store.field(x,key,value);if("paused".equals(key))x.remove("syncReviewPending");String id=x.optString("id");if("paused".equals(key)&&Boolean.TRUE.equals(value))queue=Store.without(queue,id);if("unread".equals(key))getSystemService(NotificationManager.class).cancel(id.hashCode());}
         Store.put(p,"searches",list);Store.put(p,"queue",queue);render();
     }
     void clearAll(){
         JSONArray a=Store.array(p,"searches");for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null)Store.field(x,"unread",new JSONArray());}
         Store.put(p,"searches",a);getSystemService(NotificationManager.class).cancelAll();render();toast("New-match indicators cleared.");
+    }
+    // The master switch never rewrites individual pause settings. Only a
+    // deliberate selection in the review dialog can enable a reviewed search.
+    private boolean reviewEligible(JSONObject item){
+        if(item==null||!item.optBoolean("paused")||item.optBoolean("accessBlocked"))return false;
+        String url=item.optString("url");
+        return Store.automaticAllowed(url)&&Store.search(url,"")!=null&&Store.ordinary(item.optString("name"));
+    }
+    private void showMonitoringReview(boolean includePreviouslyPaused){
+        if(!foreground||reviewShowing||isFinishing()||!p.getBoolean("automatic",true)||p.getBoolean("equipAccessHold",false))return;
+        JSONArray records=Store.array(p,"searches");ArrayList<String> ids=new ArrayList<>(), labels=new ArrayList<>();
+        for(int i=0;i<records.length();i++){
+            JSONObject x=records.optJSONObject(i);
+            if(!reviewEligible(x)||(!includePreviouslyPaused&&!x.optBoolean("syncReviewPending")))continue;
+            ids.add(x.optString("id"));labels.add(x.optString("name","Saved search")+(x.optBoolean("syncReviewPending")?" · New sync":" · Previously paused"));
+        }
+        if(ids.isEmpty())return;
+        boolean[] selected=new boolean[ids.size()];reviewShowing=true;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Review paused searches")
+            .setMultiChoiceItems(labels.toArray(new String[0]),selected,(d,i,checked)->selected[i]=checked)
+            .setNegativeButton("Keep paused",(d,w)->finishMonitoringReview(ids,new boolean[ids.size()]))
+            .setPositiveButton("Enable selected",(d,w)->finishMonitoringReview(ids,selected))
+            .create();
+        dialog.setOnCancelListener(d->finishMonitoringReview(ids,new boolean[ids.size()]));
+        dialog.setOnDismissListener(d->reviewShowing=false);
+        dialog.show();
+    }
+    private void finishMonitoringReview(List<String> ids,boolean[] selected){
+        JSONArray records=Store.array(p,"searches");
+        boolean mayEnable=p.getBoolean("automatic",true)&&!p.getBoolean("equipAccessHold",false),changed=false;
+        for(int i=0;i<ids.size();i++){
+            JSONObject x=Store.find(records,ids.get(i));if(x==null)continue;
+            x.remove("syncReviewPending");
+            if(mayEnable&&selected[i]&&reviewEligible(x)){Store.field(x,"paused",false);changed=true;}
+        }
+        Store.put(p,"searches",records);scheduleRender();
+        // Existing scheduled check behavior and access restrictions remain unchanged.
+        if(changed)CheckJob.ensure(this);
     }
     void checkGroup(String group){
         List<String> ids=new ArrayList<>();for(JSONObject x:Store.members(Store.array(p,"searches"),group))if(Store.canMonitor(x))ids.add(x.optString("id"));
@@ -210,8 +248,8 @@ public class MainActivity extends Activity {
         String activeId=CheckJob.running?p.getString("activeId",""):"";
         String progress=CheckJob.running?p.getString("activeProgress",""):"";
         Set<String> queued=new HashSet<>();for(int i=0;i<q.length();i++)queued.add(q.optString(i));
-        status.setText(CheckJob.rateWait(this)>0?"Equip-Bid rate limited — waiting before retrying":p.getBoolean("equipAccessHold",false)?"Equip-Bid access denied — automatic monitoring paused.":p.contains("scannerError")?p.getString("scannerError","Search unavailable"):CheckJob.running?("Checking inside the app · "+q.length()+" site checks remaining"):q.length()>0?(q.length()+" site checks queued · Android will resume when allowed"):p.contains("jobError")?p.getString("jobError","Background check unavailable"):p.getBoolean("automatic",true)?"Automatic checks enabled":"Automatic checks paused");
-        homeStatus.setText(status.getText());
+        status.setText(CheckJob.rateWait(this)>0?"Equip-Bid rate limited — waiting before retrying":p.getBoolean("equipAccessHold",false)?"Equip-Bid access denied — automatic monitoring paused.":p.contains("scannerError")?p.getString("scannerError","Search unavailable"):CheckJob.running?("Checking inside the app · "+q.length()+" site checks remaining"):q.length()>0?(q.length()+" site checks queued · Android will resume when allowed"):p.contains("jobError")?p.getString("jobError","Background check unavailable"):!p.getBoolean("automatic",true)?"Automatic monitoring off · individual settings kept":Store.enabledIds(a).length()==0?"Automatic monitoring on · no enabled searches":"Automatic monitoring on");
+        homeStatus.setText(status.getText());showMonitoringReview(false);
         boolean anyNew=false;int newTotal=0;
         for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null&&Store.automaticAllowed(x.optString("url"))&&x.optJSONArray("unread")!=null&&x.optJSONArray("unread").length()>0){anyNew=true;newTotal+=area.nearby(x.optJSONArray("unread")).length();}}
         clearAllNew.setEnabled(anyNew);overviewNew.setText(String.valueOf(newTotal));
@@ -227,12 +265,12 @@ public class MainActivity extends Activity {
             int count=0;
             LinearLayout opens=row();
             for(JSONObject x:members){
-                String url=x.optString("url"),website=Store.site(url);String meta=website+(x.optBoolean("paused")?" · Paused":"");
+                String url=x.optString("url"),website=Store.site(url);String meta=website;
                 String searchId=x.optString("id");
                 if(!Store.automaticAllowed(url))continue;
                 if(p.getBoolean("equipAccessHold",false)||x.optBoolean("accessBlocked"))meta+=" · Access denied; monitoring paused";
                 else if(searchId.equals(activeId)&&!progress.isEmpty())meta+=" · "+progress;
-                else if(x.optBoolean("paused"))meta+=" · Monitoring paused";
+                else if(x.optBoolean("paused"))meta+=x.optBoolean("syncReviewPending")?" · Paused (new sync)":" · Paused individually";
                 else if(queued.contains(searchId))meta+=" · "+(x.optBoolean("retryPending")?"Retry queued":"Queued for check");
                 else if(x.has("error"))meta+=" · "+(x.optBoolean("fullScan")?"Scan incomplete: ":"Baseline not completed: ")+x.optString("error");
                 else if(x.optBoolean("fullScan"))meta+=" · "+(area.enabled?area.nearby(x.optJSONArray("latest")).length()+" nearby of ":"")+x.optInt("lastCount")+" matches · "+x.optInt("lastPages")+" page"+(x.optInt("lastPages")==1?"":"s")+" searched";

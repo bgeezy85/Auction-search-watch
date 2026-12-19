@@ -49,7 +49,7 @@ export function mergeProfile(existing,profile,uuid=()=>crypto.randomUUID()){
     const urls=remaining.map(s=>keywordURL(s.keyword,s.site));
     try{
       const planned=planSave(searches,urls,group.name,uuid),priorIds=new Set(searches.map(s=>s.id));
-      searches=planned.searches.map(s=>priorIds.has(s.id)?s:{...s,paused:true});
+      searches=planned.searches.map(s=>priorIds.has(s.id)?s:{...s,paused:true,syncReviewPending:true});
       added++;
     }catch{skipped++;}
   }

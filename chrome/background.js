@@ -2,6 +2,7 @@ import {exchange,endpoint,SYNC_ALARM} from "./auto-sync.js";
 import { searchURL, safeListing, compare, INTERVALS, isMonitored, safeImage, ordinaryGoods, siteName, siteFor, enqueue, groupKey, planSave, equipOnlySearches } from "./core.js";
 import {DEFAULT_AREA,getIndex,areaFor,validateArea} from "./geo.js";
 import {makeProfile,readProfile,mergeProfile,themeValue} from "./profile.js";
+import {applyMonitoringReview} from "./monitoring-review.js";
 import {readResults, advancePage} from "./scanner.js";
 const ALARM="equipbid-check", CONTINUE="auction-queue";
 let running=false, mutation=Promise.resolve();
@@ -117,7 +118,7 @@ async function ensureContinuation(){
 async function queueChecks(ids=null,manual=false){
   await update(s=>{
     if(s.equipBlocked||(!manual&&(!s.enabled||s.queue.length)))return;
-    const selected=s.searches.filter(x=>isMonitored(x.url)&&(ids?ids.includes(x.id):!x.paused)).map(x=>x.id);
+    const selected=s.searches.filter(x=>isMonitored(x.url)&&!x.paused&&(!ids||ids.includes(x.id))).map(x=>x.id);
     s.queue=enqueue(s.queue,selected,manual);
   });
   await ensureContinuation();
@@ -142,7 +143,7 @@ async function processQueue(){
       const state=await read(),entry=state.queue[0];
       if(!entry)break;
       const target=state.searches.find(x=>x.id===entry.id);
-      if(!target||!isMonitored(target.url)||state.equipBlocked||(!entry.manual&&(!state.enabled||target.paused))){
+      if(!target||!isMonitored(target.url)||state.equipBlocked||target.paused||(!entry.manual&&!state.enabled)){
         await update(s=>{s.queue=s.queue.filter(x=>x.id!==entry.id);});continue;
       }
       try{
@@ -221,10 +222,17 @@ chrome.runtime.onMessage.addListener((msg,_sender,reply)=>{
       return {ok:true};
     }
     if(msg.type==="check"){
-      if((await read()).equipBlocked)throw Error("Automatic access stopped. Open Equip-Bid manually to check its access status.");
+      const current=await read();
+      if(current.equipBlocked)throw Error("Automatic access stopped. Open Equip-Bid manually to check its access status.");
       const target=msg.groupId||msg.id;
-      const ids=target?(await read()).searches.filter(x=>groupKey(x)===target||x.id===target).map(x=>x.id):null;
+      const eligible=current.searches.filter(x=>isMonitored(x.url)&&!x.paused&&(!target||groupKey(x)===target||x.id===target));
+      if(!eligible.length)throw Error("No enabled searches. Paused searches must be reviewed or resumed explicitly.");
+      const ids=target?eligible.map(x=>x.id):null;
       await queueChecks(ids,true);
+      return {ok:true};
+    }
+    if(msg.type==="reviewMonitoring"){
+      await update(s=>{s.searches=applyMonitoringReview(s.searches,msg.offeredIds,msg.selectedIds,s.enabled&&!s.equipBlocked);});
       return {ok:true};
     }
     if(msg.type==="settings"){
@@ -254,7 +262,7 @@ chrome.runtime.onMessage.addListener((msg,_sender,reply)=>{
         const ids=new Set(group.map(x=>x.id));
         if(msg.type==="pause"){
           const pause=!group.every(x=>x.paused);
-          for(const item of group)item.paused=pause;
+          for(const item of group){item.paused=pause;delete item.syncReviewPending;}
           if(pause)s.queue=s.queue.filter(x=>!ids.has(x.id));
         }
         if(msg.type==="rename"){

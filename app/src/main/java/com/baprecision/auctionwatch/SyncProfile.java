@@ -83,7 +83,7 @@ final class SyncProfile {
             for(Entry e:group.searches)if(!keys.contains(e.key())){String u=Store.search(e.keyword,"Equip-Bid");if(u!=null)urls.add(u);}
             if(urls.isEmpty()||Store.groups(records).size()>=Store.LIMIT){skipped++;continue;}
             Set<String> existing=new HashSet<>();for(int i=0;i<records.length();i++){JSONObject r=records.optJSONObject(i);if(r!=null)existing.add(r.optString("id"));}
-            try{List<String> ids=Store.saveGroup(records,urls,group.name);for(String id:ids)if(!existing.contains(id)){JSONObject r=Store.find(records,id);if(r!=null)Store.field(r,"paused",true);}added++;}catch(IllegalArgumentException e){skipped++;}
+            try{List<String> ids=Store.saveGroup(records,urls,group.name);for(String id:ids)if(!existing.contains(id)){JSONObject r=Store.find(records,id);if(r!=null){Store.field(r,"paused",true);Store.field(r,"syncReviewPending",true);}}added++;}catch(IllegalArgumentException e){skipped++;}
         }
         SharedPreferences.Editor edit=p.edit().putString("searches",records.toString());
         if(profile.theme!=null)edit.putString("theme",profile.theme);
