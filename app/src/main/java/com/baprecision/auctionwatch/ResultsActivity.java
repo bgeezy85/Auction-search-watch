@@ -81,7 +81,7 @@ public final class ResultsActivity extends Activity {
         super.onCreate(state);prefs=Store.prefs(this);
         group=getIntent().getStringExtra("group");if(group==null)group="";
         newOnly=state==null?getIntent().getBooleanExtra("newOnly",false):state.getBoolean("newOnly");
-        if(state!=null){siteFilter=state.getInt("site");sortMode=state.getInt("sort");areaMode=state.getInt("area");}
+        if(state!=null){siteFilter=0;sortMode=state.getInt("sort");areaMode=state.getInt("area");}
         else sortMode=prefs.getInt("resultsSort",0);
         area=new GeoIndex.Area(this);
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
@@ -105,7 +105,7 @@ public final class ResultsActivity extends Activity {
         clear=action("Clear new",this::clearNew);
         modes.addView(all,weight(0));modes.addView(newMatches,weight(6));modes.addView(clear,weight(6));
         LinearLayout controls=horizontal();LinearLayout.LayoutParams ctlp=new LinearLayout.LayoutParams(-1,-2);ctlp.topMargin=dp(8);header.addView(controls,ctlp);
-        sources=spinner(new String[]{"Both sites","Equip-Bid","HiBid"},pos->{siteFilter=pos;refresh(true);});sources.setContentDescription("Filter by auction website");
+        sources=spinner(new String[]{"Equip-Bid results"},pos->{siteFilter=0;refresh(true);});sources.setContentDescription("Equip-Bid results only");
         sort=spinner(new String[]{"Auction house","Nearest first","Title A–Z"},pos->{sortMode=pos;prefs.edit().putInt("resultsSort",sortMode).apply();refresh(true);});sort.setContentDescription("Sort results");
         controls.addView(sources,weight(0));controls.addView(sort,weight(8));
         areas=spinner(new String[]{"Within radius","Outside radius","Unknown location","All locations"},pos->{areaMode=pos;refresh(true);});areas.setContentDescription("Choose geographic results");
@@ -142,7 +142,7 @@ public final class ResultsActivity extends Activity {
     private static String key(JSONObject x){return Store.site(x.optString("url"))+"|"+x.optString("id",x.optString("url"));}
     private void collect(JSONArray arr,Map<String,JSONObject> dest){
         if(arr==null)return;for(int i=0;i<arr.length();i++){
-            JSONObject x=arr.optJSONObject(i);if(x!=null&&Store.safeListing(x.optString("url"),x.optString("title")))dest.put(key(x),x);
+            JSONObject x=arr.optJSONObject(i);if(x!=null&&Store.automaticAllowed(x.optString("url"))&&Store.safeListing(x.optString("url"),x.optString("title")))dest.put(key(x),x);
         }
     }
     private boolean scope(Hit h){
@@ -156,7 +156,7 @@ public final class ResultsActivity extends Activity {
         List<JSONObject> members=Store.members(Store.array(prefs,"searches"),group);
         heading.setText(members.isEmpty()?"Auction results":members.get(0).optString("name","Auction results"));
         LinkedHashMap<String,JSONObject> latest=new LinkedHashMap<>(),unread=new LinkedHashMap<>();
-        for(JSONObject x:members){collect(x.optJSONArray("latest"),latest);collect(x.optJSONArray("unread"),unread);}
+        for(JSONObject x:members){if(Store.automaticAllowed(x.optString("url"))){collect(x.optJSONArray("latest"),latest);collect(x.optJSONArray("unread"),unread);}}
         int nearbyNew=0;for(JSONObject x:unread.values())if(area.includes(x))nearbyNew++;
         int nearbyTotal=0;for(JSONObject x:latest.values())if(area.includes(x))nearbyTotal++;
         all.setText("All ("+nearbyTotal+")");newMatches.setText("New ("+nearbyNew+")");

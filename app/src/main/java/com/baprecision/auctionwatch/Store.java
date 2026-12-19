@@ -117,8 +117,17 @@ final class Store {
     }
     static JSONObject find(JSONArray list,String id){for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x!=null&&id.equals(x.optString("id")))return x;}return null;}
     static void field(JSONObject o,String k,Object v){try{o.put(k,v);}catch(Exception ignored){}}
+    // HiBid's current terms prohibit automated access. Retain its saved searches as
+    // user-initiated browser shortcuts only; do not queue them or read their pages.
+    static boolean automaticAllowed(String url){return "Equip-Bid".equals(site(url));}
+    static boolean canMonitor(JSONObject item){return item!=null&&automaticAllowed(item.optString("url"))&&!item.optBoolean("paused")&&!item.optBoolean("accessBlocked");}
+    static JSONArray automaticQueue(JSONArray list,JSONArray queue){
+        JSONArray clean=new JSONArray();Set<String> seen=new HashSet<>();
+        for(int i=0;i<queue.length();i++){String id=queue.optString(i);if(seen.add(id)&&canMonitor(find(list,id)))clean.put(id);}
+        return clean;
+    }
     static JSONArray enabledIds(JSONArray list){
-        JSONArray q=new JSONArray();for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x!=null&&!x.optBoolean("paused"))q.put(x.optString("id"));}return q;
+        JSONArray q=new JSONArray();for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(canMonitor(x))q.put(x.optString("id"));}return q;
     }
     static JSONArray without(JSONArray a,String id){
         JSONArray b=new JSONArray();for(int i=0;i<a.length();i++)if(!id.equals(a.optString(i)))b.put(a.opt(i));return b;

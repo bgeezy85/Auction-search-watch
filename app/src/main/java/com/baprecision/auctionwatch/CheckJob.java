@@ -38,15 +38,24 @@ public class CheckJob extends JobService {
         catch(RuntimeException ex){android.util.Log.w("AuctionSearchWatch","Unable to cancel job",ex);}
         Store.prefs(c).edit().remove("jobError").apply();
     }
+    static long rateWait(Context c){return Math.max(0,Store.prefs(c).getLong("equipRetryAt",0)-System.currentTimeMillis());}
+    static JSONArray sanitizeQueue(Context c){
+        SharedPreferences p=Store.prefs(c);
+        JSONArray old=Store.array(p,"queue"),clean=(p.getBoolean("equipAccessHold",false)||rateWait(c)>0)?new JSONArray():Store.automaticQueue(Store.array(p,"searches"),old);
+        if(!old.toString().equals(clean.toString()))Store.put(p,"queue",clean);
+        return clean;
+    }
     static void ensure(Context c){
         SharedPreferences p=Store.prefs(c);
         if(running)return;
-        if(Store.array(p,"queue").length()>0){startNow(c);return;}
-        if(p.getBoolean("automatic",true)&&Store.enabledIds(Store.array(p,"searches")).length()>0)
+        if(rateWait(c)>0){sanitizeQueue(c);if(p.getBoolean("automatic",true))schedule(c,rateWait(c),false);return;}
+        if(sanitizeQueue(c).length()>0){startNow(c);return;}
+        if(!p.getBoolean("equipAccessHold",false)&&p.getBoolean("automatic",true)&&Store.enabledIds(Store.array(p,"searches")).length()>0)
             schedule(c,0,false);
     }
     static void checkNow(Context c){
         SharedPreferences p=Store.prefs(c);
+        if(p.getBoolean("equipAccessHold",false)||rateWait(c)>0)return;
         ArrayList<String> ids=new ArrayList<>();
         JSONArray a=Store.enabledIds(Store.array(p,"searches"));
         for(int i=0;i<a.length();i++)ids.add(a.optString(i));
@@ -57,7 +66,7 @@ public class CheckJob extends JobService {
     // The persistent background job can take ownership if the app leaves the foreground.
     static void startNow(Context c){
         Context context=c.getApplicationContext();
-        if(running||Store.array(Store.prefs(context),"queue").length()==0)return;
+        if(sanitizeQueue(context).length()==0||running)return;
         Runner r=new Runner(context,true);active=r;running=true;
         schedule(context,60000,true);
         r.handler.post(r::start);
@@ -72,7 +81,8 @@ public class CheckJob extends JobService {
             return false;
         }
         SharedPreferences p=Store.prefs(this);
-        if(Store.array(p,"queue").length()==0&&p.getBoolean("automatic",true))
+        if(rateWait(this)>0){sanitizeQueue(this);if(p.getBoolean("automatic",true))new Handler(Looper.getMainLooper()).post(()->schedule(this,rateWait(this),true));return false;}
+        if(sanitizeQueue(this).length()==0&&!p.getBoolean("equipAccessHold",false)&&p.getBoolean("automatic",true))
             Store.put(p,"queue",Store.enabledIds(Store.array(p,"searches")));
         if(Store.array(p,"queue").length()==0)return false;
         Runner r=new Runner(getApplicationContext(),false);
@@ -148,7 +158,23 @@ public class CheckJob extends JobService {
                     @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){
                         if(stopped||!r.isForMainFrame()||!Store.sameSearch(targetUrl,r.getUrl().toString()))return;
                         int code=e.getStatusCode();
-                        handler.post(()->failIfCurrent(code==429?"Website rate limit reached; check later.":code==401||code==403?"Website requires access or denied this search.":"Website returned HTTP "+code+".",code>=500));
+                        if(code==401||code==403)
+                            handler.post(()->holdAccess("Website denied automated access. Monitoring paused."));
+                        else if(code==429){
+                            long delay=3600000L;
+                            Map<String,String> headers=e.getResponseHeaders();
+                            if(headers!=null)for(Map.Entry<String,String> header:headers.entrySet()){
+                                if(header.getKey()!=null&&header.getKey().equalsIgnoreCase("Retry-After")){
+                                    try{delay=Math.max(900000L,Math.multiplyExact(Long.parseLong(header.getValue().trim()),1000L));}
+                                    catch(Exception ignored){
+                                        try{delay=Math.max(900000L,java.time.ZonedDateTime.parse(header.getValue(),java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()-System.currentTimeMillis());}
+                                        catch(Exception ignored2){}
+                                    }
+                                }
+                            }
+                            long finalDelay=delay;
+                            handler.post(()->waitForRateLimit(finalDelay));
+                        }else handler.post(()->failIfCurrent("Website returned HTTP "+code+".",code>=500));
                     }
                     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
                         if(!stopped){p.edit().putString("scannerError","Android WebView stopped unexpectedly. Try Check now again.").apply();finish();}
@@ -161,7 +187,7 @@ public class CheckJob extends JobService {
         boolean stillQueued(){
             JSONObject x=Store.find(Store.array(p,"searches"),activeId);
             JSONArray q=Store.array(p,"queue");
-            if(x==null||x.optBoolean("paused"))return false;
+            if(!Store.canMonitor(x))return false;
             for(int i=0;i<q.length();i++)if(activeId.equals(q.optString(i)))return true;
             return false;
         }
@@ -171,7 +197,7 @@ public class CheckJob extends JobService {
             if(q.length()==0||(!direct&&(processed>=8||(processed>0&&System.currentTimeMillis()-started>90000)))){finish();return;}
             activeId=q.optString(0);JSONObject x=Store.find(Store.array(p,"searches"),activeId);
             targetUrl=x==null?"":x.optString("url");
-            if(x==null||x.optBoolean("paused")||Store.search(targetUrl,"")==null){Store.put(p,"queue",Store.without(q,activeId));handler.post(this::next);return;}
+            if(!Store.canMonitor(x)||!Store.automaticAllowed(targetUrl)||Store.search(targetUrl,"")==null){Store.put(p,"queue",Store.without(q,activeId));handler.post(this::next);return;}
             page=1;found=new LinkedHashMap<>();pageSignatures.clear();previous="";last="";stable=0;waitingReason="Waiting for public results";loading=true;mainPageFinished=false;
             expectedSite=Store.site(targetUrl);deadline=System.currentTimeMillis()+60000;
             progress("Loading page 1");
@@ -180,6 +206,35 @@ public class CheckJob extends JobService {
         }
         void failIfCurrent(String error,boolean retry){
             if(!stopped&&!activeId.isEmpty()&&found!=null)complete(error,retry);
+        }
+        void waitForRateLimit(long delay){
+            if(stopped||activeId.isEmpty()||found==null)return;
+            long now=System.currentTimeMillis(),until=delay>Long.MAX_VALUE-now?Long.MAX_VALUE:now+delay;
+            p.edit().putLong("equipRetryAt",until).apply();
+            JSONArray list=Store.array(p,"searches");
+            JSONObject x=Store.find(list,activeId);
+            if(x!=null){Store.field(x,"error","Website rate limited the check. Waiting before retrying.");x.remove("retryPending");}
+            Store.put(p,"searches",list);Store.put(p,"queue",new JSONArray());
+            finish();
+        }
+        void holdAccess(String error){
+            if(stopped||activeId.isEmpty()||found==null)return;
+            JSONArray list=Store.array(p,"searches"),queue=Store.array(p,"queue");
+            // Pause automated requests to the denied site, including other queued
+            // searches, so an access block is not followed by further attempts.
+            String site=expectedSite;
+            for(int i=0;i<list.length();i++){
+                JSONObject x=list.optJSONObject(i);
+                if(x!=null&&site.equals(Store.site(x.optString("url")))){
+                    Store.field(x,"accessBlocked",true);Store.field(x,"error",error);
+                    x.remove("retryPending");queue=Store.without(queue,x.optString("id"));
+                }
+            }
+            p.edit().putBoolean("equipAccessHold",true).apply();
+            Store.put(p,"searches",list);Store.put(p,"queue",queue);
+            activeId="";found=null;progress("");handler.removeCallbacksAndMessages(null);
+            if(web!=null)web.stopLoading();
+            handler.post(this::next);
         }
         void poll(){
             if(stopped||activeId.isEmpty()||found==null)return;
@@ -197,7 +252,11 @@ public class CheckJob extends JobService {
                     Object parsed=new JSONTokener(value).nextValue();
                     JSONObject data=parsed instanceof JSONObject?(JSONObject)parsed:parsed instanceof String?new JSONObject((String)parsed):null;
                     if(data!=null){
-                        if(data.has("error")){complete(data.optString("error"),data.optBoolean("retryable",false));return;}
+                        if(data.has("error")){
+                            if(data.optBoolean("accessRestricted")||data.optBoolean("manualOnly"))holdAccess(data.optString("error"));
+                            else complete(data.optString("error"),data.optBoolean("retryable",false));
+                            return;
+                        }
                         waitingReason=data.optString("reason","Waiting for results");
                         if(data.optBoolean("ready")){
                             JSONArray rows=data.optJSONArray("items");
@@ -280,8 +339,9 @@ public class CheckJob extends JobService {
             CheckJob service=owner;JobParameters job=params;
             cleanup();
             if(service!=null&&job!=null)service.jobFinished(job,false);
+            if(rateWait(c)>0){if(p.getBoolean("automatic",true))schedule(c,rateWait(c),true);else cancel(c);return;}
             if(Store.array(p,"queue").length()>0)schedule(c,60000,true);
-            else if(p.getBoolean("automatic",true)&&Store.enabledIds(Store.array(p,"searches")).length()>0)
+            else if(!p.getBoolean("equipAccessHold",false)&&p.getBoolean("automatic",true)&&Store.enabledIds(Store.array(p,"searches")).length()>0)
                 schedule(c,p.getInt("interval",30)*60000L,true);
             else cancel(c);
         }
