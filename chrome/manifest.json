@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auction Search Watch",
-  "version": "1.4.2.5",
+  "version": "1.4.2.6",
   "description": "Save and track everyday-goods Equip-Bid auction searches.",
   "minimum_chrome_version": "116",
   "permissions": [

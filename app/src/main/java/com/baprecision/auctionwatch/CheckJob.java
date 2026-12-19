@@ -270,7 +270,7 @@ public class CheckJob extends JobService {
                                     previous=sig;
                                     if(rows!=null)for(int i=0;i<rows.length();i++){
                                         JSONObject item=rows.optJSONObject(i);
-                                        if(item!=null&&expectedSite.equals(Store.site(item.optString("url")))&&Store.safeListing(item.optString("url"),item.optString("title")))found.put(item.optString("id"),item);
+                                        if(item!=null&&expectedSite.equals(Store.site(item.optString("url")))&&Store.safeListing(item.optString("url"),item.optString("title"))){ListingExtras.sanitize(item);found.put(item.optString("id"),item);}
                                     }
                                     progress("Page "+page+" read · "+found.size()+" matches");
                                     if(data.optBoolean("hasNext")){

@@ -2,12 +2,12 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync('app/src/main/assets/snapshot.js','utf8');
 
 function scan({count=1,items=[[12,'Wood table']],next=false,blocked=false,busy=false,images=[],loading=false}={}){
-  const links=items.map(([id,title])=>{
+  const links=items.map(([id,title,cardDetails=""])=>{
     const a={href:'https://www.equip-bid.com/item/wood-table-'+id,textContent:title,querySelector:()=>({textContent:title}),getAttribute:()=>null};
     const seller={href:'https://www.equip-bid.com/seller/20',textContent:'Sample Auction Company',getAttribute:()=>null};
     const other={href:'https://www.equip-bid.com/item/other-99',textContent:'Other table',getAttribute:()=>null};
     const makeImg=opt=>({currentSrc:opt.current||'',src:opt.src||'',width:opt.width??300,height:opt.height??200,naturalWidth:opt.width??300,naturalHeight:opt.height??200,getAttribute(name){return name==='src'?opt.src||'':name==='data-src'?opt.lazy||'':name==='alt'?opt.alt||'':name==='class'?opt.className||'':null;},closest(){return opt.owner==='seller'?seller:opt.owner==='other'?other:opt.owner==='none'?null:a;}});
-    const card={innerText:'Lee’s Summit, MO',querySelectorAll(sel){if(sel==='img')return images.map(makeImg);if(sel==='a[href]')return [a,seller];if(sel.includes('/item/'))return [a];return [];}};
+    const card={innerText:'Lee’s Summit, MO\n'+cardDetails,querySelectorAll(sel){if(sel==='img')return images.map(makeImg);if(sel==='a[href]')return [a,seller];if(sel.includes('/item/'))return [a];return [];}};
     a.closest=()=>card;a.parentElement=card;return a;
   });
   const main={innerText:blocked?'Access denied':loading?'Loading results':'Items ('+count+')',querySelector:()=>blocked?null:links[0]||null,querySelectorAll(sel){
@@ -41,3 +41,19 @@ test('lazy-loaded photo instead of placeholder',()=>{
 });
 test('non-HTTPS image not saved',()=>assert.equal(scan({images:[{src:'http://images.example.com/photo.jpg',owner:'lot'}]}).items[0].imageUrl,''));
 test('no photo still returns valid result',()=>assert.equal(scan().items[0].title,'Wood table'));
+
+test('explicit current bid is stored with its observation time; other amounts are not substituted',()=>{
+  const r=scan({count:2,items:[[12,'Wood table','Current Bid: $25.50\nNext Bid: $27.50'],[13,'Desk','Starting bid: $10.00']]});
+  assert.equal(r.items[0].currentBidCents,2550);assert.ok(r.items[0].bidCheckedAt>0);
+  assert.equal(r.items[1].currentBidCents,null);assert.equal(r.items[1].bidCheckedAt,null);
+  const multiple=scan({items:[[12,'Wood table','Current bid $25.00\nCurrent bid $30.00']]});
+  assert.equal(multiple.items[0].currentBidCents,null);
+});
+test('only an explicitly identified final album photo from the matching card is supplied',()=>{
+  const images=[{src:'https://images.example.com/table-main.jpg',owner:'lot',alt:'Main photo'},
+  {src:'https://images.example.com/table-detail.jpg',owner:'lot',alt:'Photo 2 of 4'},
+  {src:'https://images.example.com/table-final.jpg',owner:'lot',alt:'Photo 4 of 4'},
+  {src:'https://images.example.com/another-final.jpg',owner:'other',alt:'Photo 4 of 4'}];
+  const r=scan({images});assert.equal(r.items[0].imageUrl,images[0].src);assert.equal(r.items[0].lastAlbumImageUrl,images[2].src);
+  const unlabeled=scan({images:images.slice(0,2)});assert.equal(unlabeled.items[0].lastAlbumImageUrl,'');
+});

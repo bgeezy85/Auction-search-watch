@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);p=Store.prefs(this);CheckJob.createChannel(this);palette.bars(this);
         LinearLayout outer=col();outer.setBackgroundColor(BG);pad(outer,16);
         if(Build.VERSION.SDK_INT>=30)outer.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16),dp(16)+n.top,dp(16),dp(12)+n.bottom);return i;});
-        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid  ·  v1.4.2.5",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
+        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid  ·  v1.4.2.6",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
         LinearLayout nav=row();outer.addView(nav);String[] titles={"Searches","Settings","Sync"};
         for(int i=0;i<titles.length;i++){final int tab=i;Button button=button(titles[i],()->showTab(tab));tabButtons[i]=button;nav.addView(button,new LinearLayout.LayoutParams(0,dp(49),1));}
         ScrollView scroll=new ScrollView(this);homeScroll=scroll;scroll.setFillViewport(true);LinearLayout content=col();scroll.addView(content);outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(outer);
@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
                 if(p.getBoolean("equipAccessHold",false)||x.optBoolean("accessBlocked"))meta+=" · Access denied; monitoring paused";
                 else if(searchId.equals(activeId)&&!progress.isEmpty())meta+=" · "+progress;
                 else if(x.optBoolean("paused"))meta+=x.optBoolean("syncReviewPending")?" · Paused (new sync)":" · Paused individually";
-                else if(queued.contains(searchId))meta+=" · "+(x.optBoolean("retryPending")?"Retry queued":"Queued for check");
+                else if(queued.contains(searchId))meta+=" · "+(x.optBoolean("retryPending")?"Retry queued · after other checks":"Queued for check");
                 else if(x.has("error"))meta+=" · "+(x.optBoolean("fullScan")?"Scan incomplete: ":"Baseline not completed: ")+x.optString("error");
                 else if(x.optBoolean("fullScan"))meta+=" · "+(area.enabled?area.nearby(x.optJSONArray("latest")).length()+" nearby of ":"")+x.optInt("lastCount")+" matches · "+x.optInt("lastPages")+" page"+(x.optInt("lastPages")==1?"":"s")+" searched";
                 else meta+=" · Awaiting first complete scan";

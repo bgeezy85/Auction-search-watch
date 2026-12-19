@@ -282,32 +282,46 @@ public final class ResultsActivity extends Activity {
         }
         private class CardViews {
             final LinearLayout holder=vertical(),card=vertical();
-            final TextView title,source,mark,house,location,distance,photoStatus;
-            final ImageView image=new ImageView(ResultsActivity.this);final FrameLayout photoFrame=new FrameLayout(ResultsActivity.this);
+            final TextView title,source,mark,house,location,distance,photoStatus,lastPhotoStatus,bid,bidTime;
+            final ImageView image=new ImageView(ResultsActivity.this),lastImage=new ImageView(ResultsActivity.this);final FrameLayout photoFrame=new FrameLayout(ResultsActivity.this),lastPhotoFrame=new FrameLayout(ResultsActivity.this);
             Hit current;
             CardViews(){
                 padding(holder,0,0,0,10);card.setBackground(background(SURFACE,LINE,14));padding(card,15,14,15,12);holder.addView(card,new LinearLayout.LayoutParams(-1,-2));holder.setTag(this);
                 LinearLayout chips=horizontal();card.addView(chips);source=badge("Equip-Bid",palette.dark?0xffa5e7dd:0xff08645b,palette.dark?0xff27464b:0xffe1f3ef);chips.addView(source);
                 mark=badge("New",palette.dark?0xffffdaa1:0xff8e4704,palette.dark?0xff50391d:0xffffedd6);LinearLayout.LayoutParams markP=new LinearLayout.LayoutParams(-2,-2);markP.leftMargin=dp(8);chips.addView(mark,markP);
-                photoFrame.setBackground(background(palette.photo,LINE,12));photoFrame.setClipToOutline(true);LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(178));pp.topMargin=dp(12);card.addView(photoFrame,pp);
-                image.setScaleType(ImageView.ScaleType.FIT_CENTER);padding(image,6,6,6,6);image.setContentDescription("Main item photo. Tap to enlarge.");photoFrame.addView(image,new FrameLayout.LayoutParams(-1,-1));
-                photoStatus=text("Loading photo…",13,MUTED,false);photoStatus.setGravity(Gravity.CENTER);photoFrame.addView(photoStatus,new FrameLayout.LayoutParams(-1,-1));
-                image.setOnClickListener(v->showPhoto(current,image));
+                LinearLayout photoRow=horizontal();photoRow.setGravity(Gravity.TOP);
+                LinearLayout.LayoutParams photos=new LinearLayout.LayoutParams(-1,-2);photos.topMargin=dp(12);card.addView(photoRow,photos);
+                photoStatus=photoSlot(photoRow,photoFrame,image,"Main photo");
+                lastPhotoStatus=photoSlot(photoRow,lastPhotoFrame,lastImage,"Last album photo");
                 title=text("",19,INK,true);title.setLineSpacing(dp(2),1f);padding(title,0,11,0,11);card.addView(title);
+                bid=text("",17,TEAL,true);card.addView(bid);bidTime=text("",12,MUTED,false);padding(bidTime,0,2,0,9);card.addView(bidTime);
                 house=detail("Auction house");location=detail("Location");
                 distance=text("",15,MUTED,true);padding(distance,0,6,0,8);card.addView(distance);
                 Button view=action("View listing ↗",()->{if(current!=null)open(current);});view.setTextColor(WHITE);view.setBackground(background(palette.selected,0,10));LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,-2);vp.topMargin=dp(9);card.addView(view,vp);
+            }
+            TextView photoSlot(LinearLayout parent,FrameLayout frame,ImageView view,String label){
+                LinearLayout slot=vertical();LinearLayout.LayoutParams weight=new LinearLayout.LayoutParams(0,-2,1f);if(parent.getChildCount()>0)weight.leftMargin=dp(8);parent.addView(slot,weight);
+                TextView caption=text(label,11,MUTED,true);caption.setGravity(Gravity.CENTER);padding(caption,0,0,0,4);slot.addView(caption);
+                frame.setBackground(background(palette.photo,LINE,12));frame.setClipToOutline(true);slot.addView(frame,new LinearLayout.LayoutParams(-1,dp(146)));
+                view.setScaleType(ImageView.ScaleType.FIT_CENTER);padding(view,4,4,4,4);view.setContentDescription(label+". Tap to enlarge.");frame.addView(view,new FrameLayout.LayoutParams(-1,-1));
+                TextView status=text("Loading photo…",12,MUTED,false);status.setGravity(Gravity.CENTER);padding(status,5,5,5,5);frame.addView(status,new FrameLayout.LayoutParams(-1,-1));
+                view.setOnClickListener(v->showPhoto(current,view));return status;
+            }
+            void bindPhoto(String url,ImageView view,TextView status,String unavailable){
+                if(!Store.safeImage(url)){view.setTag("");view.setImageDrawable(null);status.setVisibility(View.VISIBLE);status.setText(unavailable);return;}
+                if(url.equals(view.getTag())&&view.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)return;
+                view.setImageDrawable(null);status.setVisibility(View.VISIBLE);status.setText("Loading photo…");ListingPhotos.load(url,view,status);
             }
             TextView detail(String label){TextView l=text(label,12,MUTED,true);padding(l,0,0,0,3);card.addView(l);TextView v=text("",16,INK,false);padding(v,0,0,0,9);card.addView(v);return v;}
             void bind(Hit h){
                 current=h;source.setText(h.site);mark.setVisibility(h.isNew?View.VISIBLE:View.GONE);title.setText(h.title);
                 house.setText(h.house.isEmpty()?"Not listed":h.house);location.setText(h.location.isEmpty()?"Not listed":h.location);
                 distance.setVisibility(area.origin!=null?View.VISIBLE:View.GONE);distance.setText(Double.isFinite(h.distance)?String.format(Locale.US,"%.0f mi away (est.)",h.distance):"Distance unavailable");distance.setTextColor(Double.isFinite(h.distance)&&area.enabled&&h.distance<=area.miles?TEAL:MUTED);
-                String photo=h.data.optString("imageUrl");boolean available=Store.safeImage(photo);
-                int photoHeight=dp(available?178:58);if(photoFrame.getLayoutParams().height!=photoHeight){photoFrame.getLayoutParams().height=photoHeight;photoFrame.requestLayout();}
-                if(!available){image.setTag("");image.setImageDrawable(null);photoStatus.setVisibility(View.VISIBLE);photoStatus.setText("Photo not available");return;}
-                if(photo.equals(image.getTag())&&image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)return;
-                image.setImageDrawable(null);photoStatus.setVisibility(View.VISIBLE);photoStatus.setText("Loading photo…");ListingPhotos.load(photo,image,photoStatus);
+                long cents=ListingExtras.bidCents(h.data);
+                bid.setText(ListingExtras.formatBid(cents));bidTime.setVisibility(cents>=0?View.VISIBLE:View.GONE);
+                if(cents>=0)bidTime.setText("Price checked "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new Date(h.data.optLong("bidCheckedAt"))));
+                bindPhoto(h.data.optString("imageUrl"),image,photoStatus,"Photo unavailable");
+                bindPhoto(ListingExtras.lastPhoto(h.data),lastImage,lastPhotoStatus,"Not shown in search");
             }
         }
         public View getView(int pos,View old,android.view.ViewGroup parent){

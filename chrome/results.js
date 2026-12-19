@@ -1,3 +1,4 @@
+import {bidText} from './listing-extras.js';
 import {groupSearches,searchURL,isMonitored,safeListing,groupKey} from './core.js';
 import {areaFor,DEFAULT_AREA,getIndex} from './geo.js';
 import {applyTheme} from './profile.js';
@@ -13,14 +14,22 @@ async function action(data,success){try{const r=await send(data);if(!r?.ok)throw
 function photo(imgUrl,title){$('largePhoto').src=imgUrl;$('largePhoto').alt=title;$('photoTitle').textContent=title;$('photoDialog').showModal();}
 $('closePhoto').onclick=()=>$('photoDialog').close();
 $('photoDialog').addEventListener('close',()=>$('largePhoto').removeAttribute('src'));
+function photoTile(url,title,label,missing){
+  const slot=el('div','photo-slot');slot.append(el('div','photo-label',label));
+  if(url){
+    const b=el('button','photo'),im=el('img');im.alt=title+' — '+label;im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';im.src=url;
+    b.setAttribute('aria-label','Enlarge '+label+': '+title);
+    im.onerror=()=>b.replaceWith(el('div','no-photo',missing));b.onclick=()=>photo(url,title+' — '+label);b.append(im,el('span','zoom','Enlarge'));slot.append(b);
+  }else slot.append(el('div','no-photo',missing));
+  return slot;
+}
 function card(x){
-  const c=el('article','listing');
-  if(x.imageUrl){
-    const b=el('button','photo'),im=el('img');im.alt=x.title;im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';im.src=x.imageUrl;b.setAttribute('aria-label','Enlarge photo: '+x.title);
-    im.onerror=()=>b.replaceWith(el('div','no-photo','Photo unavailable'));b.onclick=()=>photo(x.imageUrl,x.title);b.append(im,el('span','zoom','Enlarge'));c.append(b);
-  }else c.append(el('div','no-photo','Photo unavailable'));
+  const c=el('article','listing'),pair=el('div','photo-pair');
+  pair.append(photoTile(x.imageUrl,x.title,'Main photo','Photo unavailable'),photoTile(x.lastAlbumImageUrl,x.title,'Last album photo','Not shown in search'));c.append(pair);
   const body=el('div','listing-main'),chips=el('div','chips');chips.append(el('span','badge',x.site));if(x.isNew)chips.append(el('span','badge new','New'));body.append(chips,el('h3','',x.title));
   const info=el('div','info');
+  const bid=el('div','bid-value',x.currentBidCents===null?'Price unavailable':'Current bid: '+bidText(x.currentBidCents));
+  body.append(bid);if(x.bidCheckedAt!==null)body.append(el('div','bid-time','Price checked '+new Date(x.bidCheckedAt).toLocaleString()));
   for(const [label,value] of [['Auction house',x.house||'Not listed'],['Location',x.location||'Not listed'],...(area.origin?[['Distance',x.distance===null?'Unknown':Math.round(x.distance)+' mi (estimated)']]:[])]){
     const row=el('span');row.append(el('strong','',label+': '),document.createTextNode(value));info.append(row);
   }

@@ -2,6 +2,7 @@ import {exchange,endpoint,SYNC_ALARM} from "./auto-sync.js";
 import { searchURL, safeListing, compare, INTERVALS, isMonitored, safeImage, ordinaryGoods, siteName, siteFor, enqueue, groupKey, planSave, equipOnlySearches } from "./core.js";
 import {DEFAULT_AREA,getIndex,areaFor,validateArea} from "./geo.js";
 import {makeProfile,readProfile,mergeProfile,themeValue} from "./profile.js";
+import {safeListingExtras} from "./listing-extras.js";
 import {applyMonitoringReview} from "./monitoring-review.js";
 import {readResults, advancePage} from "./scanner.js";
 const ALARM="equipbid-check", CONTINUE="auction-queue";
@@ -85,7 +86,7 @@ async function scan(search, tabId) {
     for(const item of result.items){
       rawIds.add(item.id);
       const listing=safeListing(item.url,current.url);
-      if(listing && listing.id===item.id && ordinaryGoods(item.title) && siteFor(listing.url)==="equip")all.push({...listing,title:item.title,location:String(item.location||"").slice(0,90),house:String(item.house||"").slice(0,160),imageUrl:safeImage(item.imageUrl)});
+      if(listing && listing.id===item.id && ordinaryGoods(item.title) && siteFor(listing.url)==="equip")all.push({...listing,title:item.title,location:String(item.location||"").slice(0,90),house:String(item.house||"").slice(0,160),imageUrl:safeImage(item.imageUrl),...safeListingExtras({...item,url:listing.url})});
     }
     await update(s=>{
       const item=s.searches.find(x=>x.id===search.id);

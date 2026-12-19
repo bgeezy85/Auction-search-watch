@@ -25,7 +25,7 @@
     return "";
   }
   // Prefer the photo inside the same listing link; never use another card's images.
-  function listingImage(anchor){
+  function listingImage(anchor,finalOnly=false){
     const card=listingCard(anchor);
     if(!card)return "";
     let target;
@@ -45,21 +45,51 @@
       }
       return "";
     }
-    let chosen="",best=-1;
+    let chosen="",best=-1;const finalCandidates=new Set();
     const photos=[...card.querySelectorAll("img")];
     for(const [i,img] of photos.entries()){
       const context=[img.getAttribute("alt"),img.getAttribute("class"),img.getAttribute("id")].filter(Boolean).join(" ");
       if(ignored.test(context))continue;
       const link=img.closest("a[href]");
       if(link&&!sameLink(link))continue; // Excludes logos linked to seller or another lot.
+      if(finalOnly){
+        // Only an explicitly identified final album image in this listing card.
+        // Never infer album order from the order of images in search results.
+        if(!link||!sameLink(link))continue;
+        const label=String(img.getAttribute("aria-label")||img.getAttribute("alt")||"").trim();
+        const n=label.match(/^(?:photo|image)\s+(\d+)\s+of\s+(\d+)$/i);
+        if(!/^(?:last|final)\s+(?:album\s+)?(?:photo|image)$/i.test(label)&&!(n&&Number(n[1])===Number(n[2])&&Number(n[2])>1))continue;
+      }
       const url=photoUrl(img);if(!url)continue;
       const w=Number(img.naturalWidth||img.width||img.getAttribute("width")||0);
       const h=Number(img.naturalHeight||img.height||img.getAttribute("height")||0);
       if((w>0&&w<32)||(h>0&&h<32))continue;
       const score=(link&&sameLink(link)?1000:0)+(/photo|thumbnail|image|picture/i.test(context)?50:0)+Math.min(20,Math.min(w,h)/20)-i/100;
+      if(finalOnly)finalCandidates.add(url);
       if(score>best){best=score;chosen=url;}
     }
-    return chosen;
+    return finalOnly&&finalCandidates.size!==1?"":chosen;
+  }
+  function ordinaryDetail(title){
+    const t=String(title||"").toLowerCase().replace(/[-_+]/g," ");
+    return /\b(?:desk|chair|sofa|couch|table|workbench|bookcase|bookshelf|dresser|nightstand|refrigerator|dishwasher|washing machine|microwave|toaster|stand mixer|sewing machine|air fryer|vacuum cleaner|computer monitor|laptop|3d printer|laser engraver|garden hose|lawn mower|planter|lamp|rug|wall art|coffee maker|cookware|glassware|housewares|tumbler|mug)\b/i.test(t)
+      && !/\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|cartridges?|receivers?|magazines?|glock|ar 15|ak 47|9mm|300 blk|assorted|mixed lot|mystery)\b/i.test(t);
+  }
+  function listingExtras(anchor,title){
+    const unavailable={currentBidCents:null,bidCheckedAt:null,lastAlbumImageUrl:""};
+    if(!ordinaryDetail(title))return unavailable;
+    const card=listingCard(anchor);if(!card)return unavailable;
+    const text=String(card.innerText||"").slice(0,5000);
+    if(/\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|cartridges?|receivers?|magazines?|glock|ar 15|ak 47|9mm|300 blk)\b/i.test(text.replace(/[-_+]/g," ")))return unavailable;
+    // The current bid must be explicitly labelled, not a starting or next bid.
+    const values=new Set();
+    const pattern=/\b(?:current|high(?:est)?)\s+bid\s*:?\s*\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?![\d.,])/gi;
+    for(const m of text.matchAll(pattern)){
+      const cents=Number(m[1].replace(/,/g,""))*100+Number(m[2]||0);
+      if(Number.isSafeInteger(cents)&&cents>=0&&cents<=999999999)values.add(cents);
+    }
+    const cents=values.size===1?[...values][0]:null;
+    return {currentBidCents:cents,bidCheckedAt:cents===null?null:Date.now(),lastAlbumImageUrl:listingImage(anchor,true)};
   }
   function auctionLocation(anchor){
     const card=listingCard(anchor);
@@ -92,7 +122,7 @@
     for(const a of main.querySelectorAll("a[href*='/item/']")){
       try {
         const title=a.querySelector("h5,h4,h3")?.textContent?.trim(),id=new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
-        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a),house:auctionHouse(a),imageUrl:listingImage(a)});
+        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a),house:auctionHouse(a),imageUrl:listingImage(a),...listingExtras(a,title)});
       }catch{}
     }
     empty=count===0;
