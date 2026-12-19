@@ -41,6 +41,7 @@ final class Store {
     }
     static boolean sameSearch(String expected,String actual){
         try {
+            if(site(expected).isEmpty()||site(actual).isEmpty())return false;
             String a=search(expected,""),b=search(actual,"");
             if(a==null||b==null||!site(a).equals(site(b)))return false;
             Uri x=Uri.parse(a),y=Uri.parse(b);

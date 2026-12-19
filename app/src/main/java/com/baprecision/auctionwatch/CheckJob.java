@@ -112,6 +112,12 @@ public class CheckJob extends JobService {
                 byte[] b=new byte[4096];int n;while((n=in.read(b))>0)out.write(b,0,n);
                 script=new String(out.toByteArray(),StandardCharsets.UTF_8);
                 web=new WebView(c);
+                // Supply a normal viewport even though this WebView is never displayed.
+                android.util.DisplayMetrics dm=c.getResources().getDisplayMetrics();
+                int width=Math.max(1,dm.widthPixels),height=Math.max(1,dm.heightPixels);
+                web.measure(android.view.View.MeasureSpec.makeMeasureSpec(width,android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(height,android.view.View.MeasureSpec.EXACTLY));
+                web.layout(0,0,width,height);
                 p.edit().remove("scannerError").apply();
                 WebSettings settings=web.getSettings();
                 settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
@@ -128,6 +134,9 @@ public class CheckJob extends JobService {
                     }
                     @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){
                         if(!stopped&&Store.sameSearch(targetUrl,url)){loading=true;mainPageFinished=false;}
+                    }
+                    @Override public void onPageCommitVisible(WebView v,String url){
+                        if(!stopped&&Store.sameSearch(targetUrl,url)){loading=false;mainPageFinished=true;}
                     }
                     @Override public void onPageFinished(WebView v,String url){
                         if(!stopped&&Store.sameSearch(targetUrl,url)){loading=false;mainPageFinished=true;}
@@ -226,7 +235,7 @@ public class CheckJob extends JobService {
                 if(!stillQueued()){skip();return;}
                 web.evaluateJavascript("(function(){const b=document.querySelector('nav[aria-label=\\\"Go to page\\\"] button[aria-label=\\\"Next\\\"],nav[aria-label=\\\"Pagination\\\"] button[aria-label=\\\"Next page\\\"],button[aria-label=\\\"Next page\\\"],nav[aria-label*=\\\"pagination\\\" i] button[aria-label=\\\"Next\\\"]');if(!b||b.disabled||b.getAttribute('aria-disabled')==='true')return false;b.click();return true;})()",result->{
                     if(stopped||!id.equals(activeId)||page!=oldPage||found==null)return;
-                    if(!"true".equals(result)){complete("Next page could not be opened. Scan incomplete.",true);return;}
+                    if("false".equals(result)){complete("Next page could not be opened. Scan incomplete.",true);return;}
                     page++;stable=0;last="";waitingReason="Waiting for the next page";deadline=System.currentTimeMillis()+60000;
                     progress("Loading page "+page+" · "+found.size()+" matches so far");
                     handler.postDelayed(this::poll,2000);
