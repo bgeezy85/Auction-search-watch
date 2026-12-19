@@ -15,12 +15,15 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     int TEAL,INK,BG,SURFACE; ThemePalette palette;
-    final LinearLayout[] screens=new LinearLayout[3];final Button[] tabButtons=new Button[3];int activeTab=0;TextView overviewCount,overviewNew,homeStatus;
+    final LinearLayout[] screens=new LinearLayout[3];final Button[] tabButtons=new Button[3];int activeTab=0;TextView overviewCount,overviewNew,homeStatus,syncStatus;
+    final Handler syncHandler=new Handler(Looper.getMainLooper());
+    final Runnable syncTicker=new Runnable(){public void run(){SettingsSyncJob.now(MainActivity.this);syncHandler.postDelayed(this,120000);}};
     final Handler renderHandler=new Handler(Looper.getMainLooper());final Runnable renderTask=this::render;
     android.content.SharedPreferences p; LinearLayout root,list; TextView status,total,areaSummary; Button clearAllNew,disableArea; EditText input,filter; Spinner site;
     Switch auto,notifications; Spinner interval; boolean binding=false;
     final int[] intervals={15,30,60,120,360};
     final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(prefs,key)->{
+        if("syncStatus".equals(key))runOnUiThread(()->{if(syncStatus!=null)syncStatus.setText(p.getString("syncStatus","Not connected"));if(ThemePalette.from(this).dark!=palette.dark)recreate();});
         if("searches".equals(key)||"queue".equals(key)||"jobError".equals(key)||"scannerError".equals(key)||"activeId".equals(key)||"activeProgress".equals(key)||(key!=null&&key.startsWith("radius")))runOnUiThread(this::scheduleRender);
     };
     int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
@@ -72,7 +75,13 @@ public class MainActivity extends Activity {
         interval.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> a){}public void onItemSelected(AdapterView<?> a,View v,int pos,long id){if(p.getInt("interval",30)!=intervals[pos]){p.edit().putInt("interval",intervals[pos]).apply();if(p.getBoolean("automatic",true)&&!CheckJob.running&&Store.enabledIds(Store.array(p,"searches")).length()>0)CheckJob.schedule(MainActivity.this,intervals[pos]*60000L,true);}}});
         LinearLayout hiPanel=panel();hiPanel.addView(text("HiBid",17,true));hiPanel.addView(text("Manual search shortcuts. Automatic collection is not available.",13,false));hiPanel.addView(button("Open saved HiBid searches",this::openHiBidHelp));
         root=screens[2];
-        LinearLayout sync=panel();sync.addView(text("Transfer settings",18,true));
+        LinearLayout automaticSync=panel();automaticSync.addView(text("Automatic sync",18,true));
+        automaticSync.addView(text("Connect both devices to your personal HTTPS sync server.",14,false));
+        syncStatus=text(p.getString("syncStatus","Not connected"),13,false);automaticSync.addView(syncStatus);
+        automaticSync.addView(button("Configure automatic sync",this::configureSync));
+        automaticSync.addView(button("Sync now",()->{if(!p.getBoolean("syncEnabled",false)){toast("Configure automatic sync first.");return;}SettingsSyncJob.now(this);toast("Sync requested.");}));
+        automaticSync.addView(button("Disable automatic sync",()->{p.edit().putBoolean("syncEnabled",false).remove("syncToken").remove("syncSignature").putString("syncStatus","Automatic sync off").apply();SettingsSyncJob.schedule(this);}));
+        LinearLayout sync=panel();sync.addView(text("Transfer settings manually",18,true));
         sync.addView(text("Move saved keywords, ZIP radius and theme between Chrome and Android using a settings file. Save it to a shared drive or send it to your other device.",14,false));
         sync.addView(button("Export settings file",this::exportProfile));sync.addView(button("Import settings file",this::importProfile));
         TextView hint=text("Imports add new keyword searches paused. Existing searches, result history and notification preferences remain on this device. Website-specific filters are not transferred.",13,false);hint.setTextColor(palette.muted);sync.addView(hint);
@@ -84,6 +93,18 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("homeTab",activeTab);}
     void showTab(int index){activeTab=index;p.edit().putInt("homeTab",index).apply();for(int i=0;i<screens.length;i++){screens[i].setVisibility(i==index?View.VISIBLE:View.GONE);tabButtons[i].setTextColor(i==index?android.graphics.Color.WHITE:TEAL);rounded(tabButtons[i],i==index?palette.selected:SURFACE);}render();}
     void scheduleRender(){renderHandler.removeCallbacks(renderTask);renderHandler.postDelayed(renderTask,160);}
+    void configureSync(){
+        LinearLayout form=col();pad(form,16);
+        form.addView(text("HTTPS sync server URL",14,true));EditText url=new EditText(this);url.setSingleLine(true);url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);url.setText(p.getString("syncUrl",""));url.setHint("https://sync.example.com");form.addView(url);
+        form.addView(text("Private access token",14,true));EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);form.addView(token);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Automatic sync").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Enable",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String address=url.getText().toString().trim(),secret=token.getText().toString().trim();
+            try{SettingsSyncJob.endpoint(address);if(secret.length()<32){token.setError("Enter your private sync token");return;}}
+            catch(Exception e){url.setError("Enter a valid HTTPS server URL");return;}
+            p.edit().putBoolean("syncEnabled",true).putString("syncUrl",address).putString("syncToken",secret).remove("syncSignature").putString("syncStatus","Connecting…").apply();SettingsSyncJob.schedule(this);SettingsSyncJob.now(this);dialog.dismiss();
+        }));dialog.show();
+    }
     void exportProfile(){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"auction-watch-settings.json");try{startActivityForResult(i,81);}catch(Exception e){toast("No file picker available.");}}
     void importProfile(){if(CheckJob.running){toast("Wait for the current check to finish before importing.");return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");try{startActivityForResult(i,82);}catch(Exception e){toast("No file picker available.");}}
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -94,8 +115,8 @@ public class MainActivity extends Activity {
         }catch(Exception e){toast(e.getMessage()==null?"Unable to import settings.":e.getMessage());}}
     }
     void requestNotification(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},20);}
-    @Override protected void onResume(){super.onResume();if(p!=null){p.registerOnSharedPreferenceChangeListener(listener);CheckJob.ensure(this);render();}}
-    @Override protected void onPause(){if(p!=null)p.unregisterOnSharedPreferenceChangeListener(listener);renderHandler.removeCallbacks(renderTask);super.onPause();}
+    @Override protected void onResume(){super.onResume();if(p!=null){p.registerOnSharedPreferenceChangeListener(listener);CheckJob.ensure(this);render();SettingsSyncJob.schedule(this);syncHandler.removeCallbacks(syncTicker);syncHandler.post(syncTicker);}}
+    @Override protected void onPause(){if(p!=null)p.unregisterOnSharedPreferenceChangeListener(listener);renderHandler.removeCallbacks(renderTask);syncHandler.removeCallbacks(syncTicker);super.onPause();}
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     void add(){
         List<String> urls=Store.searchUrls(input.getText().toString(),site.getSelectedItem().toString());

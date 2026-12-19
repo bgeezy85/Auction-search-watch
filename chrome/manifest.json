@@ -40,5 +40,8 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; img-src 'self' https: data:;"
-  }
+  },
+  "optional_host_permissions": [
+    "https://*/*"
+  ]
 }

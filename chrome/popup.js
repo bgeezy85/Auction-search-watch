@@ -108,3 +108,10 @@ $("exportProfile").onclick=async()=>{try{const r=await send({type:"exportProfile
 $("importProfile").onclick=()=>$("profileFile").click();
 $("profileFile").onchange=async()=>{const f=$("profileFile").files[0];if(!f)return;try{if(f.size>300000)throw Error("Settings file is too large.");if(!confirm("Merge saved keyword searches and apply theme and ZIP radius from this file? New searches will be paused."))return;const r=await send({type:"importProfile",profile:await f.text()});if(!r?.ok)throw Error(r?.error||"Import unavailable.");message(r.added+" groups imported; "+r.skipped+" already present or skipped.");await refresh();}catch(e){message(e.message,true);}finally{$("profileFile").value="";}};
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>applyTheme(state?.theme));
+
+async function syncInfo(){const data=await send({type:"syncConfig"});if(!data?.ok)return;$("syncStatus").textContent=data.status;$("syncNow").disabled=!data.enabled;$("syncDisconnect").disabled=!data.enabled;if(!$("syncUrl").value)$("syncUrl").value=data.url;}
+$("syncConnect").onclick=async()=>{try{const u=new URL($("syncUrl").value);if(u.protocol!=="https:")throw Error("An HTTPS server is required.");if($("syncToken").value.trim().length<32)throw Error("Enter the private access token.");const granted=await chrome.permissions.request({origins:[u.origin+"/*"]});if(!granted)throw Error("Sync permission was not granted.");await action({type:"configureSync",enabled:true,url:$("syncUrl").value,token:$("syncToken").value},"Automatic sync enabled.");$("syncToken").value="";await syncInfo();}catch(e){message(e.message,true);}};
+$("syncDisconnect").onclick=async()=>{await action({type:"configureSync",enabled:false});await syncInfo();};
+$("syncNow").onclick=async()=>{await action({type:"syncNow"});await syncInfo();};
+chrome.storage.onChanged.addListener(changes=>{if(changes.syncStatus)syncInfo().catch(console.error);});
+syncInfo().catch(console.error);

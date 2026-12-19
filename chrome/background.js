@@ -1,3 +1,4 @@
+import {exchange,endpoint,SYNC_ALARM} from "./auto-sync.js";
 import { searchURL, safeListing, compare, INTERVALS, isMonitored, safeImage, ordinaryGoods, siteName, siteFor, enqueue, groupKey, planSave } from "./core.js";
 import {DEFAULT_AREA,getIndex,areaFor,validateArea} from "./geo.js";
 import {makeProfile,readProfile,mergeProfile,themeValue} from "./profile.js";
@@ -9,6 +10,30 @@ function update(fn){
   const task=mutation.catch(()=>{}).then(async()=>{const s=await read(); const result=await fn(s); await chrome.storage.local.set(s); return result;});
   mutation=task; return task;
 }
+let syncTask=null;
+async function syncSettings(){
+  if(syncTask)return syncTask;
+  syncTask=(async()=>{
+    const {syncConfig,syncSettingsSignature}=await chrome.storage.local.get(["syncConfig","syncSettingsSignature"]);
+    if(!syncConfig?.enabled)return;
+    const state=await read(),profile=makeProfile(state.searches,state.theme,state.area),signature=JSON.stringify(profile.settings);
+    try{
+      const remote=await exchange(syncConfig,profile,typeof syncSettingsSignature==="string"&&signature!==syncSettingsSignature);
+      const {syncConfig:current}=await chrome.storage.local.get("syncConfig");
+      if(!current?.enabled||current.url!==syncConfig.url||current.token!==syncConfig.token)return;
+      const newArea=remote.area?await validateArea(remote.area):null;
+      await update(s=>{
+        const currentProfile=makeProfile(s.searches,s.theme,s.area);
+        if(JSON.stringify(currentProfile.settings)!==signature)throw Error("Settings changed during sync; retrying later.");
+        s.searches=mergeProfile(s.searches,remote).searches;if(remote.theme!==null)s.theme=remote.theme;if(newArea)s.area=newArea;
+        return chrome.storage.local.set({syncSettingsSignature:JSON.stringify(makeProfile(s.searches,s.theme,s.area).settings),syncStatus:"Synced "+new Date().toLocaleString()});
+      });
+    }catch(error){await chrome.storage.local.set({syncStatus:"Sync pending: "+String(error.message||"Server unavailable")});}
+  })().finally(()=>{syncTask=null;});
+  return syncTask;
+}
+async function scheduleSync(){const {syncConfig}=await chrome.storage.local.get("syncConfig");await chrome.alarms.clear(SYNC_ALARM);if(syncConfig?.enabled){await chrome.alarms.create(SYNC_ALARM,{periodInMinutes:2});await syncSettings();}}
+
 async function badge(){
   const state=await read(),{searches}=state;const area=areaFor(state.area,state.area.enabled?await getIndex():null);
   const n=searches.filter(s=>isMonitored(s.url)).reduce((sum,s)=>sum+(s.unread||[]).filter(item=>ordinaryGoods(item.title)&&safeListing(item.url,item.url)&&area.includes(item)).length,0);
@@ -151,9 +176,10 @@ async function processQueue(){
   }
 }
 async function initialize(){await update(s=>{s.queue=s.queue.filter(q=>s.searches.some(x=>x.id===q.id&&isMonitored(x.url)));for(const item of s.searches)item.progress=null;});await schedule();await badge();await ensureContinuation();processQueue().catch(console.error);}
-chrome.runtime.onInstalled.addListener(()=>{initialize().catch(console.error);});
-chrome.runtime.onStartup.addListener(()=>{initialize().catch(console.error);});
+chrome.runtime.onInstalled.addListener(()=>{initialize().catch(console.error);scheduleSync().catch(console.error);});
+chrome.runtime.onStartup.addListener(()=>{initialize().catch(console.error);scheduleSync().catch(console.error);});
 chrome.alarms.onAlarm.addListener(a=>{
+  if(a.name===SYNC_ALARM)syncSettings().catch(console.error);
   if(a.name===ALARM)queueChecks().catch(console.error);
   if(a.name===CONTINUE)processQueue().catch(console.error);
 });
@@ -180,6 +206,13 @@ async function openHiBidReview(id){
 }
 chrome.runtime.onMessage.addListener((msg,_sender,reply)=>{
   (async()=>{
+    if(msg.type==="syncConfig"){const {syncConfig,syncStatus}=await chrome.storage.local.get(["syncConfig","syncStatus"]);return {ok:true,enabled:!!syncConfig?.enabled,url:syncConfig?.url||"",status:syncStatus||"Not connected"};}
+    if(msg.type==="configureSync"){
+      const config={enabled:!!msg.enabled,url:String(msg.url||"").trim(),token:String(msg.token||"").trim()};
+      if(config.enabled){endpoint(config.url);if(config.token.length<32)throw Error("Enter the private sync token.");}
+      await chrome.storage.local.set({syncConfig:config,syncSettingsSignature:null,syncStatus:config.enabled?"Connecting…":"Automatic sync off"});await scheduleSync();return {ok:true};
+    }
+    if(msg.type==="syncNow"){await syncSettings();return {ok:true};}
     if(msg.type==="exportProfile"){const s=await read();return {ok:true,profile:makeProfile(s.searches,s.theme,s.area)};}
     if(msg.type==="importProfile"){
       const profile=readProfile(msg.profile);

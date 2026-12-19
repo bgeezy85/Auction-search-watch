@@ -6,3 +6,6 @@ chrome/geo/geo_index.tsv
 chrome/geo/geo_attribution.txt
 deliverables/
 Auction_Search_Watch/
+private-sync/
+.env
+*.token

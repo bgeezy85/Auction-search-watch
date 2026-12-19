@@ -14,3 +14,4 @@
 - Dark/light/system appearance, compact Searches, Settings and Sync tabs.
 - Cached result model with recyclable Android cards and paginated Chrome results.
 - Private cross-platform settings file export/import (manual, not live cloud sync).
+- Optional automatic settings sync via a user-controlled HTTPS service; new searches are imported paused.

@@ -32,11 +32,10 @@ Light from Settings. Search entry is collapsible; existing searches and
 results are retained. Result rows and distances are cached and reused;
 network scans are not accelerated or given additional privileges.
 
-Use Sync > Export settings file on either device, move the JSON to the
+For manual backup, use Sync > Export settings file on either device, move the JSON to the
 other device, then use Sync > Import settings file. Saved ordinary-goods
 keywords are merged paused, and the theme and ZIP/radius settings are
-transferred. Existing search history remains local. No server, credentials,
- or automatic cloud synchronization. Use a shared drive if convenient.
+transferred. Existing search history remains local. Manual files remain available as a backup. Automatic sync is available with a personal HTTPS server; see sync-server/README.md. It merges new keywords and shares theme/radius only.
 
 The Chrome extension source is under chrome/. GitHub Actions generates
 the offline postal index and builds the installable Chrome ZIP plus an

@@ -1,6 +1,6 @@
 AUCTION SEARCH WATCH v1.4.2.1 — Chrome
 =================================
-Chrome edition with dark/light/system appearance, improved home tabs, and manual settings sync.
+Chrome edition with dark/light/system appearance, improved home tabs, and optional automatic settings sync.
 
 UPGRADE (preserves saved searches)
 1. Extract the ZIP.
@@ -54,4 +54,4 @@ NEW IN 1.4.2.1
   move the file to the other device, and import it. Android v1.4.2.1 supports this format.
   Transfers ordinary-goods saved keyword searches, ZIP radius and theme only.
   Imports merge new keywords paused; results, history and credentials are never copied.
-  Filters specific to each auction website are not transferred. Not live cloud sync.
+  Filters specific to each auction website are not transferred. Automatic sync is available after configuring your personal HTTPS server, using the same token on both devices. See sync-server/README.md in the source repository.

@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test Chrome source and settings compatibility
         run: |
-          node --test tests/chrome-profile.test.mjs
+          node --test tests/chrome-profile.test.mjs tests/sync-server.test.mjs
           for f in chrome/*.js; do node --input-type=module --check < "$f"; done
       - name: Prepare offline postal data and Chrome ZIP
         run: |
