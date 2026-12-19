@@ -12,3 +12,7 @@
 - Regulated weapons/ammunition excluded from monitoring.
 - Android scheduling, website changes, access restrictions and network access
   can delay/prevent a complete scan; prior results are retained after failure.
+
+- Full-screen results grouped by auction house, with source, new badge, item title, house, location, and estimated distance.
+- Optional US ZIP-code radius, default 50 miles; filters results and new alerts. Unlocated matches remain separately viewable.
+- Sort by auction house, distance, or title, filter by site and text.

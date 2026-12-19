@@ -260,6 +260,7 @@ public class CheckJob extends JobService {
                     // A baseline is only initialized after the whole search is read.
                     if(!item.optBoolean("fullScan"))Store.field(item,"initialized",false);
                     JSONArray fresh=Store.compare(item,found.values());
+                    fresh=new GeoIndex.Area(c).nearby(fresh);
                     Store.field(item,"lastChecked",System.currentTimeMillis());Store.field(item,"lastCount",found.size());Store.field(item,"lastPages",page);
                     Store.field(item,"fullScan",true);item.remove("partial");item.remove("error");item.remove("retryPending");
                     if(fresh.length()>0&&p.getBoolean("notifications",true)){

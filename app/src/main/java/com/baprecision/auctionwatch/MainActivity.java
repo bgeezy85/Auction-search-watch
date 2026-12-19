@@ -15,11 +15,11 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final int TEAL=0xff087d71,INK=0xff18383f,BG=0xfff3f6f7;
-    android.content.SharedPreferences p; LinearLayout root,list; TextView status,total; Button clearAllNew; EditText input,filter; Spinner site;
+    android.content.SharedPreferences p; LinearLayout root,list; TextView status,total,areaSummary; Button clearAllNew,disableArea; EditText input,filter; Spinner site;
     Switch auto,notifications; Spinner interval; boolean binding=false;
     final int[] intervals={15,30,60,120,360};
     final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(prefs,key)->{
-        if("searches".equals(key)||"queue".equals(key)||"jobError".equals(key)||"scannerError".equals(key)||"activeId".equals(key)||"activeProgress".equals(key))runOnUiThread(this::render);
+        if("searches".equals(key)||"queue".equals(key)||"jobError".equals(key)||"scannerError".equals(key)||"activeId".equals(key)||"activeProgress".equals(key)||(key!=null&&key.startsWith("radius")))runOnUiThread(this::render);
     };
     int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     TextView text(String s,int size,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(INK);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
@@ -34,11 +34,15 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xff123b42);getWindow().setNavigationBarColor(BG);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=col();root.setBackgroundColor(BG);pad(root,18);scroll.addView(root);setContentView(scroll);
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(18),dp(18)+n.top,dp(18),dp(18)+n.bottom);return i;});
-        root.addView(text("Auction Search Watch",26,true));root.addView(text("Equip-Bid + HiBid · v1.4.0",14,false));
+        root.addView(text("Auction Search Watch",26,true));root.addView(text("Equip-Bid + HiBid · v1.4.1",14,false));
         LinearLayout add=panel();add.addView(text("Add a saved search",17,true));
         site=new Spinner(this);site.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Both sites","Equip-Bid","HiBid"}));add.addView(site);
         input=new EditText(this);input.setSingleLine(true);input.setHint("Keyword or copied search URL");add.addView(input);
         add.addView(button("Save search",this::add));
+        LinearLayout region=panel();region.addView(text("Search area",17,true));
+        areaSummary=text("",15,false);region.addView(areaSummary);
+        region.addView(button("Set ZIP code and radius",this::editArea));
+        disableArea=button("Show all distances",()->{p.edit().putBoolean("radiusEnabled",false).apply();render();});region.addView(disableArea);
         LinearLayout settings=panel();settings.addView(text("Monitoring and alerts",17,true));
         auto=new Switch(this);auto.setText("Automatic monitoring");auto.setChecked(p.getBoolean("automatic",true));settings.addView(auto);
         notifications=new Switch(this);notifications.setText("Phone notifications");notifications.setChecked(p.getBoolean("notifications",true));settings.addView(notifications);
@@ -109,40 +113,33 @@ public class MainActivity extends Activity {
     void rename(String group,String name){
         EditText e=new EditText(this);e.setSingleLine(true);e.setText(name);new AlertDialog.Builder(this).setTitle("Rename search").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String n=e.getText().toString().trim();if(!n.isEmpty())modifyGroup(group,"name",n.length()>80?n.substring(0,80):n);}).show();
     }
-    void matches(String group,boolean latest){
-        ArrayList<JSONObject> valid=new ArrayList<>();
-        for(JSONObject x:Store.members(Store.array(p,"searches"),group)){
-            JSONArray a=x.optJSONArray(latest?"latest":"unread");if(a==null)continue;
-            for(int i=0;i<a.length();i++){
-                JSONObject m=a.optJSONObject(i);if(m!=null&&Store.safeListing(m.optString("url"),m.optString("title")))valid.add(m);
-            }
-        }
-        if(valid.isEmpty()){toast(latest?"No results saved yet. A complete scan is required.":"No new matches.");return;}
-        showMatchPage(group,latest,valid,0);
+    void editArea(){
+        LinearLayout layout=col();pad(layout,20);
+        layout.addView(text("US ZIP code",14,true));
+        EditText zip=new EditText(this);zip.setSingleLine(true);zip.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        zip.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});zip.setText(p.getString("radiusZip",""));zip.setHint("5-digit ZIP");layout.addView(zip);
+        layout.addView(text("Distance in miles",14,true));
+        EditText miles=new EditText(this);miles.setSingleLine(true);miles.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);miles.setText(String.valueOf(p.getInt("radiusMiles",50)));layout.addView(miles);
+        TextView hint=text("Filters all saved searches and phone notifications by estimated straight-line distance. Unknown locations stay separate; no GPS permission is needed.",13,false);layout.addView(hint);
+        TextView attrib=text(GeoIndex.get(this).attribution(),11,false);layout.addView(attrib);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Search radius").setView(layout).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String code=zip.getText().toString().trim();
+            int distance=0;try{distance=Integer.parseInt(miles.getText().toString().trim());}catch(Exception ignored2){}
+            if(!code.matches("[0-9]{5}")||GeoIndex.get(this).zip(code)==null){zip.setError("Enter a recognized 5-digit US ZIP code");return;}
+            if(distance<1||distance>500){miles.setError("Enter a radius from 1 to 500 miles");return;}
+            p.edit().putString("radiusZip",code).putInt("radiusMiles",distance).putBoolean("radiusEnabled",true).apply();
+            dialog.dismiss();render();toast("Search area saved.");
+        }));dialog.show();
     }
-    void showMatchPage(String group,boolean latest,ArrayList<JSONObject> hits,int pageIndex){
-        final int pageSize=50,from=pageIndex*pageSize,to=Math.min(from+pageSize,hits.size());
-        ArrayList<String> labels=new ArrayList<>();ArrayList<Integer> actions=new ArrayList<>();
-        if(pageIndex>0){labels.add("‹ Previous 50 results");actions.add(-1);}
-        for(int i=from;i<to;i++){
-            JSONObject m=hits.get(i);
-            labels.add(m.optString("title")+"\n"+Store.site(m.optString("url"))+" · "+(m.optString("house").isEmpty()?"Auction house unavailable":m.optString("house"))+" · "+(m.optString("location").isEmpty()?"Location unavailable":m.optString("location")));
-            actions.add(i);
-        }
-        if(to<hits.size()){labels.add("Next 50 results ›");actions.add(-2);}
-        new AlertDialog.Builder(this)
-            .setTitle((latest?"Latest matches":"New matches")+" · "+(from+1)+"–"+to+" of "+hits.size())
-            .setItems(labels.toArray(new String[0]),(d,w)->{
-                int a=actions.get(w);
-                if(a==-1)showMatchPage(group,latest,hits,pageIndex-1);
-                else if(a==-2)showMatchPage(group,latest,hits,pageIndex+1);
-                else open(hits.get(a).optString("url"));
-            })
-            .setNeutralButton(latest?"Done":"Clear new",(d,w)->{if(!latest)modifyGroup(group,"unread",new JSONArray());})
-            .setNegativeButton("Close",null).show();
+    void matches(String group,boolean latest){
+        Intent i=new Intent(this,ResultsActivity.class);i.putExtra("group",group);i.putExtra("newOnly",!latest);startActivity(i);
     }
     void render(){
         if(list==null)return;JSONArray a=Store.array(p,"searches"),q=Store.array(p,"queue");
+        GeoIndex.Area area=new GeoIndex.Area(this);
+        if(areaSummary!=null)areaSummary.setText(area.description());
+        if(disableArea!=null)disableArea.setVisibility(area.enabled?View.VISIBLE:View.GONE);
         LinkedHashMap<String,List<JSONObject>> groups=Store.groups(a);
         total.setText("Saved searches  "+groups.size()+" / 100");
         String activeId=CheckJob.running?p.getString("activeId",""):"";
@@ -169,9 +166,9 @@ public class MainActivity extends Activity {
                 else if(x.optBoolean("paused"))meta+=" · Monitoring paused";
                 else if(queued.contains(searchId))meta+=" · "+(x.optBoolean("retryPending")?"Retry queued":"Queued for check");
                 else if(x.has("error"))meta+=" · "+(x.optBoolean("fullScan")?"Scan incomplete: ":"Baseline not completed: ")+x.optString("error");
-                else if(x.optBoolean("fullScan"))meta+=" · "+x.optInt("lastCount")+" matches · "+x.optInt("lastPages")+" page"+(x.optInt("lastPages")==1?"":"s")+" searched";
+                else if(x.optBoolean("fullScan"))meta+=" · "+(area.enabled?area.nearby(x.optJSONArray("latest")).length()+" nearby of ":"")+x.optInt("lastCount")+" matches · "+x.optInt("lastPages")+" page"+(x.optInt("lastPages")==1?"":"s")+" searched";
                 else meta+=" · Awaiting first complete scan";
-                card.addView(text(meta,12,false));JSONArray unread=x.optJSONArray("unread");count+=unread==null?0:unread.length();
+                card.addView(text(meta,12,false));JSONArray unread=x.optJSONArray("unread");count+=area.nearby(unread).length();
                 opens.addView(button(members.size()>1?"Visit "+website:"Visit website",()->{if(Store.search(url,"")!=null)open(url);}));
             }
             card.addView(opens);

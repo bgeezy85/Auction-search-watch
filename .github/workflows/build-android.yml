@@ -29,15 +29,22 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;34.0.0"
       - name: Test search page recognition
         run: node --test tests/scanner.test.cjs
+      - name: Prepare and test offline US postal data
+        run: |
+          python3 scripts/prepare_geo.py --test
+          python3 scripts/prepare_geo.py
+          mkdir -p /tmp/distance-test
+          javac -d /tmp/distance-test app/src/main/java/com/baprecision/auctionwatch/DistanceMath.java tests/DistanceMathTest.java
+          java -cp /tmp/distance-test com.baprecision.auctionwatch.DistanceMathTest
       - name: Build release APK for private signing
         run: gradle --no-daemon :app:assembleRelease
       - name: Prepare signing inputs
         run: |
           mkdir -p deliverables
-          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.0-unsigned.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.1-unsigned.apk
           cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" deliverables/apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_v1.4.0-signing-inputs
+          name: Auction_Search_Watch_v1.4.1-signing-inputs
           path: deliverables/
           if-no-files-found: error
