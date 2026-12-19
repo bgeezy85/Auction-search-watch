@@ -349,7 +349,7 @@ public class CheckJob extends JobService {
             stopped=true;handler.removeCallbacksAndMessages(null);
             if(web!=null){try{web.stopLoading();web.destroy();}catch(RuntimeException ignored){}web=null;}
             activeId="";found=null;
-            if(active==this){active=null;running=false;}
+            if(active==this){active=null;running=false;SettingsSyncJob.onScanFinished(c);}
             progress("");
         }
     }
@@ -364,3 +364,4 @@ public class CheckJob extends JobService {
         nm.notify(item.optString("id").hashCode(),n);
     }
 }
+

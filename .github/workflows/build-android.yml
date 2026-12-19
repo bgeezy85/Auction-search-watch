@@ -36,16 +36,21 @@ jobs:
           mkdir -p /tmp/distance-test
           javac -d /tmp/distance-test app/src/main/java/com/baprecision/auctionwatch/DistanceMath.java tests/DistanceMathTest.java
           java -cp /tmp/distance-test com.baprecision.auctionwatch.DistanceMathTest
+      - name: Test sync request scheduling
+        run: |
+          mkdir -p /tmp/sync-request-test
+          javac -d /tmp/sync-request-test app/src/main/java/com/baprecision/auctionwatch/SyncRequestQueue.java tests/SyncRequestQueueTest.java
+          java -cp /tmp/sync-request-test com.baprecision.auctionwatch.SyncRequestQueueTest
       - name: Build release APK for private signing
         run: gradle --no-daemon :app:assembleRelease
       - name: Prepare signing inputs
         run: |
           mkdir -p deliverables
-          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2.1-unsigned.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2.2-unsigned.apk
           cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" deliverables/apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_v1.4.2.1-signing-inputs
+          name: Auction_Search_Watch_v1.4.2.2-signing-inputs
           path: deliverables/
           if-no-files-found: error
 
@@ -71,3 +76,4 @@ jobs:
           name: Auction_Search_Watch_Chrome_v1.4.2.1
           path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.1.zip
           if-no-files-found: error
+

@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class SettingsSyncJob extends JobService {
     private static final int ID=194203;
+    private static final String PENDING="syncPending";
     private static final AtomicBoolean BUSY=new AtomicBoolean();
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     static String endpoint(String raw)throws Exception{
@@ -21,13 +22,40 @@ public final class SettingsSyncJob extends JobService {
     }
     static void schedule(Context c){
         JobScheduler jobs=c.getSystemService(JobScheduler.class);if(jobs==null)return;
-        if(!Store.prefs(c).getBoolean("syncEnabled",false)){jobs.cancel(ID);return;}
+        if(!Store.prefs(c).getBoolean("syncEnabled",false)){Store.prefs(c).edit().remove(PENDING).apply();jobs.cancel(ID);return;}
         if(jobs.getPendingJob(ID)==null)jobs.schedule(new JobInfo.Builder(ID,new ComponentName(c,SettingsSyncJob.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15*60*1000L).setPersisted(true).build());
     }
-    static void now(Context c){sync(c.getApplicationContext(),()->{});}
-    private static void sync(Context c,Runnable finished){
+    static void now(Context c){request(c,()->{});}
+    // All request, queue and completion decisions are serialized on the main looper.
+    private static void request(Context c,Runnable finished){
+        Context app=c.getApplicationContext();
+        MAIN.post(()->{
+            SharedPreferences p=Store.prefs(app);
+            if(p.getBoolean("syncEnabled",false))p.edit().putBoolean(PENDING,true).apply();
+            drain(app,finished);
+        });
+    }
+    static void onScanFinished(Context c){
+        Context app=c.getApplicationContext();
+        MAIN.post(()->drain(app,()->{}));
+    }
+    private static void drain(Context c,Runnable finished){
         SharedPreferences p=Store.prefs(c);
-        if(!p.getBoolean("syncEnabled",false)||CheckJob.running||!BUSY.compareAndSet(false,true)){MAIN.post(finished);return;}
+        SyncRequestQueue.Action decision=SyncRequestQueue.next(p.getBoolean("syncEnabled",false),p.getBoolean(PENDING,false),CheckJob.running,BUSY.get());
+        switch(decision){
+            case DISABLED:
+                p.edit().remove(PENDING).apply();finished.run();return;
+            case IDLE:
+                finished.run();return;
+            case WAIT_FOR_SCAN:
+                p.edit().putString("syncStatus","Sync queued — waiting for the current scan to finish.").apply();finished.run();return;
+            case WAIT_FOR_SYNC:
+                p.edit().putString("syncStatus","Sync in progress — another request queued.").apply();finished.run();return;
+            case START:
+                BUSY.set(true);
+                p.edit().putBoolean(PENDING,false).putString("syncStatus","Syncing…").apply();
+                break;
+        }
         new Thread(()->{
             try{
                 String url=p.getString("syncUrl",""),token=p.getString("syncToken","");
@@ -49,17 +77,27 @@ public final class SettingsSyncJob extends JobService {
                 MAIN.post(()->{
                     try{
                         if(!p.getBoolean("syncEnabled",false)||!url.equals(p.getString("syncUrl",""))||!token.equals(p.getString("syncToken","")))return;
-                        if(CheckJob.running||!signature.equals(SyncProfile.exportProfile(c).optJSONObject("settings").toString()))throw new IOException("Local changes pending; will retry.");
+                        if(CheckJob.running||!signature.equals(SyncProfile.exportProfile(c).optJSONObject("settings").toString())){
+                            p.edit().putBoolean(PENDING,true).putString("syncStatus",CheckJob.running?"Sync queued — waiting for the current scan to finish.":"Sync queued — local settings changed during sync.").apply();return;
+                        }
                         SyncProfile.merge(c,remote);
                         p.edit().putString("syncSignature",SyncProfile.exportProfile(c).optJSONObject("settings").toString()).putString("syncStatus","Synced "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date())).apply();
-                    }catch(Exception e){p.edit().putString("syncStatus","Sync pending. Will retry.").apply();}
-                    finally{BUSY.set(false);finished.run();}
+                    }catch(Exception e){p.edit().putString("syncStatus","Sync failed — will retry on the next scheduled sync.").apply();}
+                    finally{done(c,finished);}
                 });
             }catch(Exception e){
-                MAIN.post(()->{if(p.getBoolean("syncEnabled",false))p.edit().putString("syncStatus","Sync pending: "+(e.getMessage()==null?"Server unavailable":e.getMessage())).apply();BUSY.set(false);finished.run();});
+                MAIN.post(()->{if(p.getBoolean("syncEnabled",false))p.edit().putString("syncStatus","Sync failed: "+(e.getMessage()==null?"Server unavailable":e.getMessage())).apply();done(c,finished);});
             }
         },"settings-sync").start();
     }
-    @Override public boolean onStartJob(JobParameters params){sync(getApplicationContext(),()->jobFinished(params,false));return true;}
+    private static void done(Context c,Runnable finished){
+        BUSY.set(false);
+        try{finished.run();}finally{
+            // A user tap during an in-flight request or a scan must not be lost.
+            if(Store.prefs(c).getBoolean(PENDING,false))MAIN.post(()->drain(c,()->{}));
+        }
+    }
+    @Override public boolean onStartJob(JobParameters params){request(getApplicationContext(),()->jobFinished(params,false));return true;}
     @Override public boolean onStopJob(JobParameters params){return true;}
 }
+

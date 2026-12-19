@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);p=Store.prefs(this);CheckJob.createChannel(this);palette.bars(this);
         LinearLayout outer=col();outer.setBackgroundColor(BG);pad(outer,16);
         if(Build.VERSION.SDK_INT>=30)outer.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16),dp(16)+n.top,dp(16),dp(12)+n.bottom);return i;});
-        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid + HiBid  ·  v1.4.2.1",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
+        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid + HiBid  ·  v1.4.2.2",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
         LinearLayout nav=row();outer.addView(nav);String[] titles={"Searches","Settings","Sync"};
         for(int i=0;i<titles.length;i++){final int tab=i;Button button=button(titles[i],()->showTab(tab));tabButtons[i]=button;nav.addView(button,new LinearLayout.LayoutParams(0,dp(49),1));}
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout content=col();scroll.addView(content);outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(outer);
@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         automaticSync.addView(text("Connect both devices to your personal HTTPS sync server.",14,false));
         syncStatus=text(p.getString("syncStatus","Not connected"),13,false);automaticSync.addView(syncStatus);
         automaticSync.addView(button("Configure automatic sync",this::configureSync));
-        automaticSync.addView(button("Sync now",()->{if(!p.getBoolean("syncEnabled",false)){toast("Configure automatic sync first.");return;}SettingsSyncJob.now(this);toast("Sync requested.");}));
+        automaticSync.addView(button("Sync now",()->{if(!p.getBoolean("syncEnabled",false)){toast("Configure automatic sync first.");return;}SettingsSyncJob.now(this);}));
         automaticSync.addView(button("Disable automatic sync",()->{p.edit().putBoolean("syncEnabled",false).remove("syncToken").remove("syncSignature").putString("syncStatus","Automatic sync off").apply();SettingsSyncJob.schedule(this);}));
         LinearLayout sync=panel();sync.addView(text("Transfer settings manually",18,true));
         sync.addView(text("Move saved keywords, ZIP radius and theme between Chrome and Android using a settings file. Save it to a shared drive or send it to your other device.",14,false));
@@ -229,4 +229,5 @@ public class MainActivity extends Activity {
         }
     }
 }
+
 
