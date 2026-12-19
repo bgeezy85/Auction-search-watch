@@ -1,0 +1,120 @@
+// Executed in the inactive results tab; reads only public search result cards.
+export async function readResults(priorIds = [], maxWait = 18000) {
+
+  // Only use city/region text printed inside the matching listing card.
+  function listingCard(anchor, hibid){
+    let card=hibid?anchor.closest("app-auction-lot-card"):anchor.closest('[id^="itemCard-"]');
+    if(!card){
+      for(let p=anchor.parentElement;p&&p.tagName!=="MAIN"&&p.tagName!=="BODY";p=p.parentElement){
+        const ids=new Set([...p.querySelectorAll(hibid?'a[href*="/lot/"]':'a[href*="/item/"]')].map(a=>{try{return new URL(a.href).pathname;}catch{return ""}}));
+        if(ids.size>1)break;
+        if(ids.size===1)card=p;
+      }
+    }
+    return card;
+  }
+  function auctionHouse(anchor,hibid){
+    const card=listingCard(anchor,hibid);
+    if(!card)return "";
+    const hrefPattern=hibid?/^\/company\/\d+/i:/^\/seller\/\d+/i;
+    for(const a of card.querySelectorAll("a[href]")){
+      try{
+        if(!hrefPattern.test(new URL(a.href).pathname))continue;
+        const name=(a.textContent.trim()||a.getAttribute("aria-label")||a.getAttribute("title")||"").replace(/\s+/g," ").trim();
+        if(name&&name.length<=160)return name;
+      }catch{}
+    }
+    return "";
+  }
+  // Prefer the photo inside the same listing link; never use another card's images.
+  function listingImage(anchor,hibid){
+    const card=listingCard(anchor,hibid);
+    if(!card)return "";
+    let target;
+    try{target=new URL(anchor.href).pathname.replace(/\/$/,"");}catch{return "";}
+    const sameLink=a=>{try{return new URL(a.href).pathname.replace(/\/$/,"")===target;}catch{return false;}};
+    const ignored=/(?:^|[\s/_-])(?:logo|avatar|placeholder|spacer|spinner|transparent|tracking|no[-_ ]?image|no[-_ ]?photo|default[-_ ]?image)(?:[\s/_.-]|$)/i;
+    function photoUrl(img){
+      const attrs=[img.currentSrc,img.getAttribute("data-src"),img.getAttribute("data-original"),img.getAttribute("src"),img.src];
+      const lazySet=img.getAttribute("data-srcset")||img.getAttribute("srcset");
+      if(lazySet)for(const part of lazySet.split(","))attrs.push(part.trim().split(/\s+/)[0]);
+      for(const raw of attrs){
+        if(!raw||raw.length>2048||ignored.test(raw))continue;
+        try{
+          const u=new URL(raw,document.baseURI||anchor.href);
+          if(u.protocol==="https:"&&!u.username&&!u.password&&(!u.port||u.port==="443")&&!/\.(?:svg|ico)(?:$|\?)/i.test(u.pathname))return u.href;
+        }catch{}
+      }
+      return "";
+    }
+    let chosen="",best=-1;
+    const photos=[...card.querySelectorAll("img")];
+    for(const [i,img] of photos.entries()){
+      const context=[img.getAttribute("alt"),img.getAttribute("class"),img.getAttribute("id")].filter(Boolean).join(" ");
+      if(ignored.test(context))continue;
+      const link=img.closest("a[href]");
+      if(link&&!sameLink(link))continue; // Excludes logos linked to seller or another lot.
+      const url=photoUrl(img);if(!url)continue;
+      const w=Number(img.naturalWidth||img.width||img.getAttribute("width")||0);
+      const h=Number(img.naturalHeight||img.height||img.getAttribute("height")||0);
+      if((w>0&&w<32)||(h>0&&h<32))continue;
+      const score=(link&&sameLink(link)?1000:0)+(/photo|thumbnail|image|picture/i.test(context)?50:0)+Math.min(20,Math.min(w,h)/20)-i/100;
+      if(score>best){best=score;chosen=url;}
+    }
+    return chosen;
+  }
+  function auctionLocation(anchor,hibid){
+    const card=listingCard(anchor,hibid);
+    if(!card)return "";
+    const regions="AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT|Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Alberta|British Columbia|Manitoba|New Brunswick|Newfoundland and Labrador|Nova Scotia|Ontario|Prince Edward Island|Quebec|Saskatchewan|Yukon";
+    const re=new RegExp("^[\\p{L}][\\p{L} .’'-]{0,60},\\s*(?:"+regions+")(?:\\s+\\d{5}(?:-\\d{4})?)?$","iu");
+    const clean=s=>String(s||"").trim().replace(/^(?:location|pickup location|pickup)\s*:\s*/i,"").replace(/\s+/g," ");
+    const valid=s=>re.test(s)&&s!==clean(anchor.textContent);
+    const prioritized=[];
+    for(const el of card.querySelectorAll('[class*="location" i],[class*="address" i],[title],[aria-label]')){
+      if(el.closest("a[href*='/lot/'],a[href*='/item/']"))continue;
+      for(const raw of [el.getAttribute("title"),el.getAttribute("aria-label"),el.innerText]){const s=clean(raw);if(valid(s))prioritized.push(s);}
+    }
+    if(prioritized.length)return prioritized[0];
+    const candidates=[...new Set((card.innerText||"").split(/\n/).map(clean).filter(valid))];
+    return candidates.length===1?candidates[0]:"";
+  }
+  const start = Date.now();
+  const old = priorIds.join(",");
+  let stableSince = 0, last = "";
+  while (Date.now()-start < maxWait) {
+    const hibid=location.hostname==="hibid.com"||location.hostname.endsWith(".hibid.com");
+    if (hibid?!/^\/lots(?:\/|$)/.test(location.pathname):!/^\/item\/?$/.test(location.pathname)) return {error:"The site redirected away from item search."};
+    if(hibid)return {error:"HiBid uses official saved-search alerts."};
+    const bodyText=(document.body?.innerText||"").slice(0,12000);
+    if(/(?:access denied|request blocked|verify (?:that )?you are human|security challenge|too many requests)/i.test(bodyText)&&!document.querySelector('[id^="itemCard-"]'))return {error:"Website access restricted. Automatic checks stopped.",blocked:true};
+    const heading = [...document.querySelectorAll("main h1")].find(el => /^Items\s*\([\d,]+\)/i.test(el.textContent.trim()));
+    const count = heading ? Number(heading.textContent.match(/\(([\d,]+)\)/)[1].replaceAll(",","")) : null;
+    const map = new Map();
+    for (const card of document.querySelectorAll('main [id^="itemCard-"]')) {
+      const id = card.id.match(/^itemCard-(\d+)$/)?.[1];
+      const link = [...card.querySelectorAll('a[href^="/item/"],a[href*="/item/"]')].find(a=>a.querySelector("h5,h4,h3")) || card.querySelector('a[href^="/item/"],a[href*="/item/"]');
+      const title = link?.querySelector("h5,h4,h3")?.textContent || link?.textContent || link?.querySelector("img")?.alt;
+      if (id && link && title?.trim()) map.set(id,{id,title:title.trim().slice(0,240),url:link.href,location:auctionLocation(link,hibid),house:auctionHouse(link,hibid),imageUrl:listingImage(link,hibid)});
+    }
+    // Alternate markup uses a heading within a link even if card IDs change.
+    if (!map.size) for (const h of document.querySelectorAll("main a[href*='/item/'] h5, main a[href*='/item/'] h4, main a[href*='/item/'] h3")) {
+      const a=h.closest("a"), id = new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
+      if (id && h.textContent.trim()) map.set(id,{id,title:h.textContent.trim().slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid),imageUrl:listingImage(a,hibid)});
+    }
+    const items=[...map.values()], signature=items.map(x=>x.id).join(",");
+    const next = document.querySelector('nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
+    const ready = count !== null && ((count===0 && !items.length) || (count>0 && items.length>0));
+    if (ready && (!old || signature !== old)) {
+      if (signature !== last || !stableSince) {last=signature;stableSince=Date.now();}
+      if (Date.now()-stableSince >= 900) return {items,count,hasNext:!!next&&!next.disabled&&next.getAttribute("aria-disabled")!=="true"};
+    } else stableSince=0;
+    await new Promise(r=>setTimeout(r,300));
+  }
+  return {error:"Results did not finish loading or the site layout changed. Try opening the search manually."};
+}
+export function advancePage() {
+  const next=document.querySelector('nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
+  if (!next || next.disabled || next.getAttribute("aria-disabled")==="true") return false;
+  next.click(); return true;
+}

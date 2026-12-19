@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auction Search Watch</title><link rel="stylesheet" href="popup.css"><link rel="stylesheet" href="theme.css"></head><body class="popup-page">
+<header><img src="icons/48.png" alt=""><div><h1>Auction Search Watch</h1><p id="headerStatus">Equip-Bid + HiBid</p></div></header>
+<nav class="navtabs"><button data-tab="searches" aria-selected="true">Searches</button><button data-tab="settings" aria-selected="false">Settings</button><button data-tab="sync" aria-selected="false">Sync</button></nav>
+<main>
+<div id="message" role="status" aria-live="polite"></div>
+<section id="tab-searches" class="screen">
+<div class="overview"><div><span>Saved searches</span><strong id="overviewTotal">0</strong></div><div><span>New nearby matches</span><strong id="overviewNew">0</strong></div></div>
+<div class="quick-actions"><button id="openDashboard" class="primary">View all results</button><button id="reviewHiBid">Review HiBid</button></div>
+<details class="panel" id="addSearch"><summary>Add a search</summary>
+<form id="keywordForm"><label for="keyword">Search by keyword</label><div class="inline"><select id="site" aria-label="Auction website"><option value="both" selected>Both sites</option><option value="equip">Equip-Bid</option><option value="hibid">HiBid</option></select><input id="keyword" maxlength="120" placeholder="e.g. workbench" required><button type="submit" class="primary">Add</button></div></form>
+<button id="savePage" class="wide secondary">Save current auction search</button>
+</details>
+<div class="section-head list-head"><h2>Saved searches</h2><div class="inline"><button id="clearAllNew" type="button">Clear all new</button><span id="total" class="count"></span></div></div>
+<input id="filter" type="search" placeholder="Filter saved searches…" aria-label="Filter saved searches"><div id="list"></div>
+</section>
+<section id="tab-settings" class="screen" hidden>
+<section class="panel"><div class="section-head"><h2>Appearance</h2><select id="theme" aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div></section>
+<section class="settings panel"><div class="section-head"><h2>Monitoring · Equip-Bid</h2><label class="switch"><input type="checkbox" id="enabled"><span>Enabled</span></label></div><div class="inline settings-row"><label for="interval">Check every</label><select id="interval"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="360">6 hours</option></select><button id="checkAll">Check now</button></div><div class="notification-row"><label for="notifications">Desktop notifications</label><label class="switch"><input type="checkbox" id="notifications"><span>On</span></label></div><p class="hint" id="runStatus">Checks while Chrome is open.</p></section>
+<section class="panel"><div class="section-head"><h2>Search area</h2><label class="switch"><input id="radiusEnabled" type="checkbox"><span>Limit by ZIP</span></label></div><form id="areaForm"><div class="inline"><label class="sr-only" for="radiusZip">ZIP code</label><input id="radiusZip" maxlength="5" inputmode="numeric" placeholder="US ZIP code"><label class="sr-only" for="radiusMiles">Radius miles</label><input id="radiusMiles" type="number" min="1" max="500" value="50" aria-label="Radius miles"><span>mi</span><button type="submit">Save</button></div></form><p class="hint" id="areaStatus">All locations</p></section>
+</section>
+<section id="tab-sync" class="screen" hidden>
+<section class="panel sync-panel"><h2>Transfer settings</h2><p>Move saved ordinary-goods keywords, ZIP radius and theme between Chrome and Android. Save the file to a shared drive or send it to your other device. This is manual sync.</p><button id="exportProfile" class="primary wide">Export settings file</button><button id="importProfile" class="wide">Import settings file</button><input id="profileFile" type="file" accept=".json,application/json" hidden><p class="hint">Imports merge new keywords in paused mode. Existing searches, results and notification settings stay on this device. Custom website filters are not transferred.</p></section>
+</section>
+</main><footer>Local data · No credentials stored</footer>
+<script type="module" src="popup.js"></script></body></html>

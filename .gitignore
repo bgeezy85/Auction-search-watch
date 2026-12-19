@@ -1,0 +1,8 @@
+.gradle/
+app/build/
+app/src/main/assets/geo_index.tsv
+app/src/main/assets/geo_attribution.txt
+chrome/geo/geo_index.tsv
+chrome/geo/geo_attribution.txt
+deliverables/
+Auction_Search_Watch/

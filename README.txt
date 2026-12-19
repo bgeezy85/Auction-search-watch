@@ -1,23 +1,45 @@
-AUCTION SEARCH WATCH 1.4.1 (ANDROID)
-Personal installation; app ID com.baprecision.auctionwatch.personal.
-This package ID is intentionally different from the v1.3.1 debug APK so both
-can coexist without requiring removal of the older app or its saved searches.
-Data is separate; saved searches must be re-entered in 1.4.1.
-For future updates use this same personal app ID and its retained signing key.
+AUCTION SEARCH WATCH 1.4.2.1 (ANDROID AND CHROME)
+Personal installation ID com.baprecision.auctionwatch.personal.
+Install with the retained personal signing key to preserve saved searches.
 
-All checks run in an internal WebView, not in visible browser tabs. Manual
-checks start immediately while the app process is running; automatic jobs use
-Android JobScheduler. Each site follows its ordinary Next control until the
-last readable results page. The initial baseline is only saved after a whole
-scan completes. A failed or interrupted scan retains the previous baseline.
-Temporary network/timeout errors are retried once per queue pass; denied or
-restricted pages are not bypassed. Android can stop/delay background work; the
-unfinished job remains queued and starts that search again when resumed.
-Large searches may take a long time. All results from completed scans are
-available in paginated groups of 50; no three-page cap.
-Use the Github workflow to compile, then sign using the private signing key
-outside GitHub. Never put the signing key or password in this repository.
+HiBid: the site terms prohibit automated access, scraping and collection.
+HiBid searches are now retained as manual browser shortcuts and are NEVER put
+in the monitoring queue or scanned. Use the official HiBid saved-search email
+digest. The app includes a setup guide and user-initiated search links.
+Official terms: https://hibid.com/home/termsofuse
+Official help: https://help.hibid.com/en/articles/11696024-finding-auctions-on-hibid
+https://help.hibid.com/en/articles/15960614-managing-email-and-notification-preferences
+The app does not capture credentials, verification tokens, browser sessions,
+or email contents. HiBid location filters and email settings are managed
+directly on HiBid. HiBid's daily digest is not imported into app results.
 
-1.4.1: full-screen results with large cards, source and new indicators, auction-house grouping, nearest and title sorting, text and source filters. Enter a five-digit US ZIP and optional mile radius (50 by default). The radius is applied to displayed matches and notifications, not to network pagination. The full scan is retained for optional viewing outside the area or without a known location. Distances are approximate straight-line distances using offline GeoNames US postal/city centroids. No precise user location permission or geocoding calls; see asset attribution for data source and date limitations.
+Equip-Bid: monitor permitted public searches; explicit access denial pauses
+monitoring rather than attempting to bypass restrictions. Manual and
+background checks use an internal WebView, follow ordinary available search
+pages, and retain prior baselines on incomplete scans. Search area filters
+apply to app results/alerts using approximate offline US postal/city centroid
+distance. Results have main photos when provided, auction-house grouping,
+distance/title sorting, site location and new-match indicators.
 
-1.4.2: Public main listing images shown in result cards, loaded privately on demand using HTTPS with size and safety checks; no photo is shown if unavailable. Prominent auction-house section headers and tap-to-enlarge photo previews. Results and filters are retained on upgrade.
+
+
+V1.4.2.1 REFRESH
+Based on the original v1.4.2 commit; the later ordinary-goods safeguards
+are retained. Android versionCode 11 preserves upgrade compatibility with
+previous personal APKs when signed with the same private key.
+Dark appearance defaults to dark for new preferences; choose System or
+Light from Settings. Search entry is collapsible; existing searches and
+results are retained. Result rows and distances are cached and reused;
+network scans are not accelerated or given additional privileges.
+
+Use Sync > Export settings file on either device, move the JSON to the
+other device, then use Sync > Import settings file. Saved ordinary-goods
+keywords are merged paused, and the theme and ZIP/radius settings are
+transferred. Existing search history remains local. No server, credentials,
+ or automatic cloud synchronization. Use a shared drive if convenient.
+
+The Chrome extension source is under chrome/. GitHub Actions generates
+the offline postal index and builds the installable Chrome ZIP plus an
+unsigned Android APK. The Chrome source folder needs the generated geo/
+assets before installation. Android must be signed using the original
+private key; never upload it to the repository.

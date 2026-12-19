@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, v1.4.2-refresh]
 permissions:
   contents: read
 jobs:
@@ -41,10 +41,33 @@ jobs:
       - name: Prepare signing inputs
         run: |
           mkdir -p deliverables
-          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2-unsigned.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2.1-unsigned.apk
           cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" deliverables/apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_v1.4.2-signing-inputs
+          name: Auction_Search_Watch_v1.4.2.1-signing-inputs
           path: deliverables/
+          if-no-files-found: error
+
+
+  chrome:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test Chrome source and settings compatibility
+        run: |
+          node --test tests/chrome-profile.test.mjs
+          for f in chrome/*.js; do node --input-type=module --check < "$f"; done
+      - name: Prepare offline postal data and Chrome ZIP
+        run: |
+          python3 scripts/prepare_geo.py
+          mkdir -p chrome/geo deliverables
+          cp app/src/main/assets/geo_index.tsv app/src/main/assets/geo_attribution.txt chrome/geo/
+          cp -r chrome Auction_Search_Watch
+          zip -q -r deliverables/Auction_Search_Watch_Chrome_v1.4.2.1.zip Auction_Search_Watch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Auction_Search_Watch_Chrome_v1.4.2.1
+          path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.1.zip
           if-no-files-found: error

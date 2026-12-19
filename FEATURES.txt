@@ -1,21 +1,16 @@
-- Save up to 100 groups covering Equip-Bid and HiBid individually or together.
-- Manual and background scanning without visible browser tabs.
-- Follow normal search pagination through all available readable result pages.
-- Per-site live progress and total pages/results after complete scans.
-- First complete scan establishes baseline; transient failures retry once.
-- In-app results and unread matches with pagination, auction house and location
-  when visible on the public listing cards.
-- Independent automatic monitoring and notification switches.
-- Clear a group's new alerts or clear all without deleting saved searches.
-- Pause, rename, delete, and open listings when requested.
-- Local data, no credentials, no bidding/purchasing.
-- Regulated weapons/ammunition excluded from monitoring.
-- Android scheduling, website changes, access restrictions and network access
-  can delay/prevent a complete scan; prior results are retained after failure.
+- 100 saved ordinary-goods search groups; Equip-Bid monitoring and HiBid shortcuts.
+- HiBid official saved-search alert setup guide and one-tap manual links.
+- No automated requests, image downloads or result extraction from HiBid.
+- Equip-Bid checks stop when website access is denied.
+- All-page permitted Equip-Bid checks; regular manual and background queue.
+- Full-screen result cards with listing photos, auction-house sections,
+  location, distance, and filters.
+- Optional ZIP radius filter for Equip-Bid matches and app notifications.
+- Independent monitoring and phone-notification switches for Equip-Bid.
+- Clear new indicators, rename, pause and delete saved search groups.
+- No bidding, purchasing, credentials or restricted weapons monitoring.
 
-- Full-screen results grouped by auction house, with source, new badge, item title, house, location, and estimated distance.
-- Optional US ZIP-code radius, default 50 miles; filters results and new alerts. Unlocated matches remain separately viewable.
-- Sort by auction house, distance, or title, filter by site and text.
 
-- Main listing photo in the results card when published on the same public card. Tap to enlarge.
-- Distinct full-width auction-house group headers.
+- Dark/light/system appearance, compact Searches, Settings and Sync tabs.
+- Cached result model with recyclable Android cards and paginated Chrome results.
+- Private cross-platform settings file export/import (manual, not live cloud sync).
