@@ -39,6 +39,19 @@ final class Store {
             }return b.build().toString();
         }catch(Exception e){return null;}
     }
+    static boolean sameSearch(String expected,String actual){
+        try {
+            String a=search(expected,""),b=search(actual,"");
+            if(a==null||b==null||!site(a).equals(site(b)))return false;
+            Uri x=Uri.parse(a),y=Uri.parse(b);
+            if(!x.getPath().replaceAll("/+$","").equals(y.getPath().replaceAll("/+$","")))return false;
+            for(String k:x.getQueryParameterNames()){
+                List<String> want=new ArrayList<>(x.getQueryParameters(k)),got=new ArrayList<>(y.getQueryParameters(k));
+                Collections.sort(want);Collections.sort(got);if(!want.equals(got))return false;
+            }
+            return true;
+        }catch(Exception e){return false;}
+    }
     static List<String> searchUrls(String text,String selection){
         String input=text.trim();
         if(input.isEmpty()||input.length()>2000||!ordinary(input))return Collections.emptyList();
@@ -107,14 +120,14 @@ final class Store {
         JSONArray fresh=new JSONArray(),unread=new JSONArray(),latest=new JSONArray();
         for(JSONObject x:found){String id=x.optString("id");
             if(!safeListing(x.optString("url"),x.optString("title")))continue;
-            if(latest.length()<20)latest.put(x);
+            latest.put(x);
             if(seen.add(id)&&search.optBoolean("initialized")&&!old.contains(id)){
-                fresh.put(x);if(unread.length()<60)unread.put(x);
+                fresh.put(x);unread.put(x);
             }
         }
-        seen.addAll(old);JSONArray retained=new JSONArray();for(String id:seen){if(retained.length()==3000)break;retained.put(id);}
+        JSONArray retained=new JSONArray();for(String id:seen)retained.put(id);int historical=0;for(String id:old){if(!seen.contains(id)&&historical<3000){retained.put(id);historical++;}}
         Set<String> ids=new HashSet<>();for(int i=0;i<unread.length();i++)ids.add(unread.optJSONObject(i).optString("id"));
-        JSONArray prev=search.optJSONArray("unread");if(prev!=null)for(int i=0;i<prev.length()&&unread.length()<60;i++){JSONObject x=prev.optJSONObject(i);if(x!=null&&safeListing(x.optString("url"),x.optString("title"))&&ids.add(x.optString("id")))unread.put(x);}
+        JSONArray prev=search.optJSONArray("unread");if(prev!=null)for(int i=0;i<prev.length();i++){JSONObject x=prev.optJSONObject(i);if(x!=null&&safeListing(x.optString("url"),x.optString("title"))&&ids.add(x.optString("id")))unread.put(x);}
         field(search,"latest",latest);field(search,"seen",retained);field(search,"unread",unread);field(search,"initialized",true);return fresh;
     }
 }

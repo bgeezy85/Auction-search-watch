@@ -1,4 +1,4 @@
-name: Build signed Android APK
+name: Build Android APK
 on:
   workflow_dispatch:
   push:
@@ -27,15 +27,17 @@ jobs:
             SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
           fi
           "$SDKMANAGER" "platforms;android-35" "build-tools;34.0.0"
-      - name: Build signed test APK
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Verify APK signature
+      - name: Test search page recognition
+        run: node --test tests/scanner.test.cjs
+      - name: Build release APK for private signing
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Prepare signing inputs
         run: |
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
           mkdir -p deliverables
-          cp app/build/outputs/apk/debug/app-debug.apk deliverables/Auction_Search_Watch_v1.3.1.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.0-unsigned.apk
+          cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" deliverables/apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_v1.3.1
-          path: deliverables/Auction_Search_Watch_v1.3.1.apk
+          name: Auction_Search_Watch_v1.4.0-signing-inputs
+          path: deliverables/
           if-no-files-found: error

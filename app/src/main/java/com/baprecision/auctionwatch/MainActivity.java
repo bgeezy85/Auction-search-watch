@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
     Switch auto,notifications; Spinner interval; boolean binding=false;
     final int[] intervals={15,30,60,120,360};
     final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(prefs,key)->{
-        if("searches".equals(key)||"queue".equals(key)||"jobError".equals(key))runOnUiThread(this::render);
+        if("searches".equals(key)||"queue".equals(key)||"jobError".equals(key)||"scannerError".equals(key)||"activeId".equals(key)||"activeProgress".equals(key))runOnUiThread(this::render);
     };
     int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     TextView text(String s,int size,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(INK);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xff123b42);getWindow().setNavigationBarColor(BG);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=col();root.setBackgroundColor(BG);pad(root,18);scroll.addView(root);setContentView(scroll);
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(18),dp(18)+n.top,dp(18),dp(18)+n.bottom);return i;});
-        root.addView(text("Auction Search Watch",26,true));root.addView(text("Equip-Bid + HiBid",14,false));
+        root.addView(text("Auction Search Watch",26,true));root.addView(text("Equip-Bid + HiBid · v1.4.0",14,false));
         LinearLayout add=panel();add.addView(text("Add a saved search",17,true));
         site=new Spinner(this);site.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Both sites","Equip-Bid","HiBid"}));add.addView(site);
         input=new EditText(this);input.setSingleLine(true);input.setHint("Keyword or copied search URL");add.addView(input);
@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
         notifications=new Switch(this);notifications.setText("Phone notifications");notifications.setChecked(p.getBoolean("notifications",true));settings.addView(notifications);
         interval=new Spinner(this);interval.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Every 15 minutes","Every 30 minutes","Every hour","Every 2 hours","Every 6 hours"}));int chosen=1;for(int i=0;i<intervals.length;i++)if(intervals[i]==p.getInt("interval",30))chosen=i;interval.setSelection(chosen);settings.addView(interval);
         settings.addView(button("Check now",()->{CheckJob.checkNow(this);render();}));
+        settings.addView(text("Checks run inside the app without opening browser tabs and follow all available result pages.",12,false));
         status=text("",12,false);settings.addView(status);
         auto.setOnCheckedChangeListener((v,val)->{
             p.edit().putBoolean("automatic",val).apply();
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
         if(p.getBoolean("notifications",true))requestNotification();
     }
     void requestNotification(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},20);}
-    @Override protected void onResume(){super.onResume();if(p!=null){p.registerOnSharedPreferenceChangeListener(listener);render();}}
+    @Override protected void onResume(){super.onResume();if(p!=null){p.registerOnSharedPreferenceChangeListener(listener);CheckJob.ensure(this);render();}}
     @Override protected void onPause(){if(p!=null)p.unregisterOnSharedPreferenceChangeListener(listener);super.onPause();}
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     void add(){
@@ -80,8 +81,8 @@ public class MainActivity extends Activity {
         JSONArray a=Store.array(p,"searches");List<String> ids;
         try{ids=Store.saveGroup(a,urls,Store.name(urls.get(0)));}catch(IllegalArgumentException e){toast(e.getMessage());return;}
         Store.put(p,"searches",a);Store.put(p,"queue",Store.addQueue(Store.array(p,"queue"),ids));
-        input.setText("");if(!CheckJob.running)CheckJob.schedule(this,0,true);render();
-        toast(urls.size()==2?"Saved for both websites. Checks queued.":"Saved. First check establishes a baseline.");
+        input.setText("");CheckJob.startNow(this);render();
+        toast(urls.size()==2?"Saved for both websites. Checks started or queued.":"Saved. First complete check establishes a baseline.");
     }
     void open(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){toast("No browser available.");}}
     void modifyGroup(String group,String key,Object value){
@@ -97,7 +98,7 @@ public class MainActivity extends Activity {
     void checkGroup(String group){
         List<String> ids=new ArrayList<>();for(JSONObject x:Store.members(Store.array(p,"searches"),group))if(!x.optBoolean("paused"))ids.add(x.optString("id"));
         if(ids.isEmpty()){toast("Resume the search first.");return;}
-        Store.put(p,"queue",Store.addQueue(Store.array(p,"queue"),ids));if(!CheckJob.running)CheckJob.schedule(this,0,true);render();toast("Checks queued.");
+        Store.put(p,"queue",Store.addQueue(Store.array(p,"queue"),ids));CheckJob.startNow(this);render();toast("Checks started or queued.");
     }
     void delete(String group){
         new AlertDialog.Builder(this).setTitle("Delete search?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{
@@ -109,22 +110,45 @@ public class MainActivity extends Activity {
         EditText e=new EditText(this);e.setSingleLine(true);e.setText(name);new AlertDialog.Builder(this).setTitle("Rename search").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String n=e.getText().toString().trim();if(!n.isEmpty())modifyGroup(group,"name",n.length()>80?n.substring(0,80):n);}).show();
     }
     void matches(String group,boolean latest){
-        ArrayList<JSONObject> valid=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+        ArrayList<JSONObject> valid=new ArrayList<>();
         for(JSONObject x:Store.members(Store.array(p,"searches"),group)){
             JSONArray a=x.optJSONArray(latest?"latest":"unread");if(a==null)continue;
             for(int i=0;i<a.length();i++){
-                JSONObject m=a.optJSONObject(i);if(m!=null&&Store.safeListing(m.optString("url"),m.optString("title"))){
-                    valid.add(m);names.add(m.optString("title")+"\n"+Store.site(m.optString("url"))+" · "+(m.optString("house").isEmpty()?"Auction house unavailable":m.optString("house"))+" · "+(m.optString("location").isEmpty()?"Location unavailable":m.optString("location")));
-                }
+                JSONObject m=a.optJSONObject(i);if(m!=null&&Store.safeListing(m.optString("url"),m.optString("title")))valid.add(m);
             }
         }
-        if(valid.isEmpty()){toast(latest?"No matches yet.":"No new matches.");return;}
-        new AlertDialog.Builder(this).setTitle(latest?"Latest matches":"New matches").setItems(names.toArray(new String[0]),(d,w)->open(valid.get(w).optString("url"))).setNeutralButton(latest?"Done":"Clear new",(d,w)->{if(!latest)modifyGroup(group,"unread",new JSONArray());}).setNegativeButton("Close",null).show();
+        if(valid.isEmpty()){toast(latest?"No results saved yet. A complete scan is required.":"No new matches.");return;}
+        showMatchPage(group,latest,valid,0);
+    }
+    void showMatchPage(String group,boolean latest,ArrayList<JSONObject> hits,int pageIndex){
+        final int pageSize=50,from=pageIndex*pageSize,to=Math.min(from+pageSize,hits.size());
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Integer> actions=new ArrayList<>();
+        if(pageIndex>0){labels.add("‹ Previous 50 results");actions.add(-1);}
+        for(int i=from;i<to;i++){
+            JSONObject m=hits.get(i);
+            labels.add(m.optString("title")+"\n"+Store.site(m.optString("url"))+" · "+(m.optString("house").isEmpty()?"Auction house unavailable":m.optString("house"))+" · "+(m.optString("location").isEmpty()?"Location unavailable":m.optString("location")));
+            actions.add(i);
+        }
+        if(to<hits.size()){labels.add("Next 50 results ›");actions.add(-2);}
+        new AlertDialog.Builder(this)
+            .setTitle((latest?"Latest matches":"New matches")+" · "+(from+1)+"–"+to+" of "+hits.size())
+            .setItems(labels.toArray(new String[0]),(d,w)->{
+                int a=actions.get(w);
+                if(a==-1)showMatchPage(group,latest,hits,pageIndex-1);
+                else if(a==-2)showMatchPage(group,latest,hits,pageIndex+1);
+                else open(hits.get(a).optString("url"));
+            })
+            .setNeutralButton(latest?"Done":"Clear new",(d,w)->{if(!latest)modifyGroup(group,"unread",new JSONArray());})
+            .setNegativeButton("Close",null).show();
     }
     void render(){
         if(list==null)return;JSONArray a=Store.array(p,"searches"),q=Store.array(p,"queue");
         LinkedHashMap<String,List<JSONObject>> groups=Store.groups(a);
-        total.setText("Saved searches  "+groups.size()+" / 100");status.setText(p.contains("jobError")?p.getString("jobError","Background check unavailable"):q.length()>0?q.length()+" site checks queued · Android schedules checks when allowed":p.getBoolean("automatic",true)?"Automatic checks enabled":"Automatic checks paused");
+        total.setText("Saved searches  "+groups.size()+" / 100");
+        String activeId=CheckJob.running?p.getString("activeId",""):"";
+        String progress=CheckJob.running?p.getString("activeProgress",""):"";
+        Set<String> queued=new HashSet<>();for(int i=0;i<q.length();i++)queued.add(q.optString(i));
+        status.setText(p.contains("scannerError")?p.getString("scannerError","Search unavailable"):CheckJob.running?("Checking inside the app · "+q.length()+" site checks remaining"):q.length()>0?(q.length()+" site checks queued · Android will resume when allowed"):p.contains("jobError")?p.getString("jobError","Background check unavailable"):p.getBoolean("automatic",true)?"Automatic checks enabled":"Automatic checks paused");
         boolean anyNew=false;
         for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null&&x.optJSONArray("unread")!=null&&x.optJSONArray("unread").length()>0){anyNew=true;break;}}
         clearAllNew.setEnabled(anyNew);
@@ -140,12 +164,18 @@ public class MainActivity extends Activity {
             LinearLayout opens=row();
             for(JSONObject x:members){
                 String url=x.optString("url"),website=Store.site(url);String meta=website+(x.optBoolean("paused")?" · Paused":"");
-                if(x.has("error"))meta+=" · "+x.optString("error");else if(x.has("lastChecked"))meta+=" · "+x.optInt("lastCount")+" checked"+(x.optBoolean("partial")?" (first 3 pages)":"");else meta+=" · Baseline pending";
+                String searchId=x.optString("id");
+                if(searchId.equals(activeId)&&!progress.isEmpty())meta+=" · "+progress;
+                else if(x.optBoolean("paused"))meta+=" · Monitoring paused";
+                else if(queued.contains(searchId))meta+=" · "+(x.optBoolean("retryPending")?"Retry queued":"Queued for check");
+                else if(x.has("error"))meta+=" · "+(x.optBoolean("fullScan")?"Scan incomplete: ":"Baseline not completed: ")+x.optString("error");
+                else if(x.optBoolean("fullScan"))meta+=" · "+x.optInt("lastCount")+" matches · "+x.optInt("lastPages")+" page"+(x.optInt("lastPages")==1?"":"s")+" searched";
+                else meta+=" · Awaiting first complete scan";
                 card.addView(text(meta,12,false));JSONArray unread=x.optJSONArray("unread");count+=unread==null?0:unread.length();
-                opens.addView(button(members.size()>1?"Open "+website:"Open",()->{if(Store.search(url,"")!=null)open(url);}));
+                opens.addView(button(members.size()>1?"Visit "+website:"Visit website",()->{if(Store.search(url,"")!=null)open(url);}));
             }
             card.addView(opens);
-            LinearLayout buttons=row();card.addView(buttons);Button check=button("Check",()->checkGroup(id));check.setEnabled(!paused);buttons.addView(check);if(count>0)buttons.addView(button(count+" new",()->matches(id,false)));buttons.addView(button("Latest",()->matches(id,true)));
+            LinearLayout buttons=row();card.addView(buttons);Button check=button("Check",()->checkGroup(id));check.setEnabled(!paused);buttons.addView(check);if(count>0)buttons.addView(button(count+" new",()->matches(id,false)));buttons.addView(button("Results",()->matches(id,true)));
             if(count>0)card.addView(button("Clear new matches",()->{modifyGroup(id,"unread",new JSONArray());toast("New-match indicator cleared.");}));
             LinearLayout actions=row();card.addView(actions);actions.addView(button(paused?"Resume":"Pause",()->modifyGroup(id,"paused",!paused)));actions.addView(button("Rename",()->rename(id,name)));actions.addView(button("Delete",()->delete(id)));
         }

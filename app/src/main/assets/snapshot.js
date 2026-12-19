@@ -42,29 +42,48 @@
   }
 
   const hibid=location.hostname==="hibid.com"||location.hostname.endsWith(".hibid.com");
-  const main=document.querySelector("main"), text=main?.innerText||"";
-  if(!main)return {ready:false};
-  let count=null,map=new Map(), next=null;
+  if(hibid?!/^\/lots(?:\/|$)/.test(location.pathname):!/^\/item\/?$/.test(location.pathname))
+    return {error:"The site redirected away from the public item search."};
+  const main=document.querySelector("main,[role=main]") || (hibid&&document.querySelector("app-auction-lot-card")?document.querySelector("body"):null);
+  if(!main)return {ready:false,reason:"Public search page is still loading"};
+  const text=(main.innerText||"").replace(/\s+/g," ");
+  if(/\b(?:access denied|request blocked|verify (?:that )?you are human|security challenge|too many requests)\b/i.test(text)&&!main.querySelector("app-auction-lot-card,[id^='itemCard-']"))
+    return {error:"Website access is restricted. Open the search manually to check the site's message."};
+  let count=null,end=null,map=new Map(),next=null,empty=false;
   if(hibid){
-    if(!/^\/lots(?:\/|$)/.test(location.pathname))return {error:"Unexpected search page"};
-    const m=text.match(/Showing\s+[\d,]+\s*[-–]\s*[\d,]+\s+of\s+([\d,]+)\s+lots/i);
-    if(m)count=Number(m[1].replaceAll(",",""));
-    if(/(?:no lots (?:found|match)|no results found|0 lots found)/i.test(text))count=0;
-    for(const a of main.querySelectorAll('a.app-auction-lot-card__title[href*="/lot/"]')){
-      const id=new URL(a.href).pathname.match(/^\/lot\/(\d+)(?:\/|$)/)?.[1],title=a.textContent.trim();
-      if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid)});
+    const m=text.match(/(?:showing\s+)?[\d,]+\s*(?:[-–—]|to)\s*([\d,]+)\s+of\s+([\d,]+)\s*(?:lots?|results?|items?)/i);
+    if(m){end=Number(m[1].replace(/,/g,""));count=Number(m[2].replace(/,/g,""));}
+    empty=/(?:no (?:lots|results|items) (?:found|match(?:ed|ing)?)|no results found|0\s+(?:lots|results)\s+found|your search returned no (?:lots|results))/i.test(text);
+    if(empty)count=0;
+    // Mobile and desktop can render different title markup. Only read public result-card links.
+    const links=new Set(main.querySelectorAll('a.app-auction-lot-card__title[href*="/lot/"]'));
+    for(const card of main.querySelectorAll("app-auction-lot-card")){
+      const anchors=[...card.querySelectorAll('a[href*="/lot/"]')];
+      const a=anchors.find(x=>x.matches(".app-auction-lot-card__title")||x.querySelector("h2,h3,h4,h5"))||anchors.find(x=>x.textContent.trim().length>3);
+      if(a)links.add(a);
     }
-    next=main.querySelector('nav[aria-label="Go to page"] button[aria-label="Next"]');
+    for(const a of links){
+      try{
+        const id=new URL(a.href).pathname.match(/^\/lot\/(\d+)(?:\/|$)/)?.[1];
+        const title=(a.querySelector("h2,h3,h4,h5")?.textContent||a.textContent||a.getAttribute("aria-label")||"").trim();
+        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid)});
+      }catch{}
+    }
   } else {
-    if(!/^\/item\/?$/.test(location.pathname))return {error:"Unexpected search page"};
     const h=[...main.querySelectorAll("h1")].find(el=>/^Items\s*\([\d,]+\)/i.test(el.textContent.trim()));
-    if(h)count=Number(h.textContent.match(/\(([\d,]+)\)/)[1].replaceAll(",",""));
+    if(h)count=Number(h.textContent.match(/\(([\d,]+)\)/)[1].replace(/,/g,""));
     for(const a of main.querySelectorAll("a[href*='/item/']")){
-      const title=a.querySelector("h5,h4,h3")?.textContent?.trim(),id=new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
-      if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid)});
+      try {
+        const title=a.querySelector("h5,h4,h3")?.textContent?.trim(),id=new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
+        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid)});
+      }catch{}
     }
-    next=main.querySelector('nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
+    empty=count===0;
   }
+  next=document.querySelector('nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"],nav[aria-label*="pagination" i] button[aria-label="Next"]');
+  const hasNext=!!next&&!next.disabled&&next.getAttribute("aria-disabled")!=="true";
   const items=[...map.values()];
-  return {ready:count!==null&&(count===0||items.length>0),items,hasNext:!!next&&!next.disabled&&next.getAttribute("aria-disabled")!=="true"};
+  const busy=[...main.querySelectorAll('[aria-busy="true"],[role="progressbar"]')].some(e=>e.getAttribute("aria-hidden")!=="true"&&e.getClientRects().length>0);
+  const ready=!busy&&((empty&&!items.length)||(items.length>0&&(count===null||count>0)));
+  return {ready,items,hasNext,moreExpected:end!==null&&count!==null&&end<count,reason:busy?"Website is loading results":items.length?"Waiting for stable results":"No readable public results yet"};
 })()

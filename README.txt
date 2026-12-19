@@ -1,15 +1,19 @@
-AUCTION SEARCH WATCH — 1.3.1
-Startup crash repair for Android 14/15 and newer.
-- Added required ACCESS_NETWORK_STATE permission.
-- Background scheduling failures are handled and displayed instead of crashing.
-- Do not schedule on startup when there are no searches.
-- All existing search and notification features preserved.
+AUCTION SEARCH WATCH 1.4.0 (ANDROID)
+Personal installation; app ID com.baprecision.auctionwatch.personal.
+This package ID is intentionally different from the v1.3.1 debug APK so both
+can coexist without requiring removal of the older app or its saved searches.
+Data is separate; saved searches must be re-entered in 1.4.0.
+For future updates use this same personal app ID and its retained signing key.
 
-This source includes a GitHub Actions cloud build workflow.
-A private repository with Actions enabled can build the APK using GitHub's hosted runner.
-The workflow builds a debug APK signed for personal testing.
-It verifies the debug signature and uploads the installable APK as a downloadable artifact.
-A release APK must be signed with the same private key for future upgrades.
-A freshly signed APK with a different certificate cannot update the installed version; do not uninstall if you need to preserve local data.
-
-This project has been inspected but not compiled or run in this environment.
+All checks run in an internal WebView, not in visible browser tabs. Manual
+checks start immediately while the app process is running; automatic jobs use
+Android JobScheduler. Each site follows its ordinary Next control until the
+last readable results page. The initial baseline is only saved after a whole
+scan completes. A failed or interrupted scan retains the previous baseline.
+Temporary network/timeout errors are retried once per queue pass; denied or
+restricted pages are not bypassed. Android can stop/delay background work; the
+unfinished job remains queued and starts that search again when resumed.
+Large searches may take a long time. All results from completed scans are
+available in paginated groups of 50; no three-page cap.
+Use the Github workflow to compile, then sign using the private signing key
+outside GitHub. Never put the signing key or password in this repository.
