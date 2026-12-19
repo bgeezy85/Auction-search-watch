@@ -1,0 +1,32 @@
+FEATURES
+- 100 saved ordinary-goods searches; each can cover both Equip-Bid and HiBid.
+- Keyword searches default to Both sites. The two sites are queued sequentially
+  and shown in a combined saved group with each result labeled by source.
+- Select an individual site if desired, or paste a site-specific filtered URL.
+- Clear new matches on a single search or clear all new matches without deleting
+  searches, latest results, or previously seen IDs.
+- Independent automatic monitoring and phone-notification switches.
+- Period options 15, 30, 60, 120 or 360 minutes, with Check now.
+- View new matches; open listings in your normal browser.
+- Pause/resume, rename and delete searches. First check silently sets baseline.
+- Local persistent storage, no account credentials, no bidding or buying.
+- Regulated weapons/ammunition excluded from monitoring.
+
+ANDROID LIMITS
+Android JobScheduler runs background jobs best-effort. A WebView loads public
+results and reads at most three pages. Jobs may be delayed by battery optimization,
+network access, site changes, WebView rendering behavior, or Android system limits.
+The queue processes up to 8 site checks per job and reschedules a continuation;
+a combined search consists of two site checks, and up to 100 groups are supported.
+a large queue can take considerably longer than the selected polling interval.
+If a site cannot be read, the app displays an error and preserves its baseline.
+Android notification permission and system settings control phone alerts; the
+in-app matches still appear even with alerts disabled. No attempt to bypass
+access restrictions. Chrome and Android store separate local search lists.
+
+IMPORTANT: Android code has not been compiled, installed or live-tested. It is
+source for a first native build, not a verified install-ready application.
+
+New: the phone lists the city/region printed on each detected listing card, including in the latest 20 matches. If the location cannot be read it is marked unavailable.
+
+Auction house/seller and auction location are shown for each displayed match, when published on the same listing card.

@@ -1,0 +1,120 @@
+package com.baprecision.auctionwatch;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import org.json.*;
+import java.util.*;
+import java.util.regex.Pattern;
+
+final class Store {
+    static final int LIMIT=100;
+    static final String FILE="auction_watch";
+    static final Pattern RESTRICTED=Pattern.compile("\\b(firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles)\\b",Pattern.CASE_INSENSITIVE);
+    static SharedPreferences prefs(Context c){return c.getSharedPreferences(FILE,Context.MODE_PRIVATE);}
+    static JSONArray array(SharedPreferences p,String key){
+        try{return new JSONArray(p.getString(key,"[]"));}catch(Exception e){return new JSONArray();}
+    }
+    static void put(SharedPreferences p,String key,JSONArray a){p.edit().putString(key,a.toString()).apply();}
+    static boolean ordinary(String s){return !RESTRICTED.matcher(s.replace('-', ' ').replace('_',' ').replace('+',' ')).find();}
+    static String site(String raw){
+        try {Uri u=Uri.parse(raw);String h=u.getHost();if(!"https".equals(u.getScheme())||h==null||u.getPort()!=-1||u.getUserInfo()!=null)return "";
+            if(h.equals("hibid.com")||h.endsWith(".hibid.com"))return "HiBid";
+            if(Arrays.asList("equip-bid.com","www.equip-bid.com","ebauction.com","www.ebauction.com").contains(h))return "Equip-Bid";
+        }catch(Exception ignored){}return "";
+    }
+    static String search(String text,String site){
+        String t=text.trim();if(t.isEmpty()||!ordinary(t))return null;
+        if(!t.startsWith("https://")){
+            return "HiBid".equals(site)?Uri.parse("https://hibid.com/lots").buildUpon().appendQueryParameter("q",t).build().toString():
+                Uri.parse("https://www.equip-bid.com/item").buildUpon().appendQueryParameter("searchText",t).appendQueryParameter("sorting","2").build().toString();
+        }
+        try{
+            Uri u=Uri.parse(t);String s=site(t),path=u.getPath();
+            if(s.equals("HiBid")?!path.matches("/lots(?:/\\d+(?:/[^/]+)?)?/?"):!s.equals("Equip-Bid")||!path.matches("/item/?"))return null;
+            if(!ordinary(path))return null;
+            Uri.Builder b=u.buildUpon().fragment(null).clearQuery();
+            for(String k:u.getQueryParameterNames())if(!Arrays.asList("page","pageNumber","pageNum","pn","pagenumber").contains(k)){
+                for(String v:u.getQueryParameters(k)){if(!ordinary(v))return null;b.appendQueryParameter(k,v);}
+            }return b.build().toString();
+        }catch(Exception e){return null;}
+    }
+    static List<String> searchUrls(String text,String selection){
+        String input=text.trim();
+        if(input.isEmpty()||input.length()>2000||!ordinary(input))return Collections.emptyList();
+        if(input.startsWith("https://")) {
+            String url=search(input,"");
+            return url==null?Collections.emptyList():Collections.singletonList(url);
+        }
+        if(input.length()>120||input.contains("://"))return Collections.emptyList();
+        if("Both sites".equals(selection)){
+            String a=search(input,"Equip-Bid"),b=search(input,"HiBid");
+            return a==null||b==null?Collections.emptyList():Arrays.asList(a,b);
+        }
+        String url=search(input,selection);return url==null?Collections.emptyList():Collections.singletonList(url);
+    }
+    static String groupKey(JSONObject x){String id=x.optString("groupId");return id.isEmpty()?x.optString("id"):id;}
+    static LinkedHashMap<String,List<JSONObject>> groups(JSONArray list){
+        LinkedHashMap<String,List<JSONObject>> grouped=new LinkedHashMap<>();
+        for(int i=0;i<list.length();i++){
+            JSONObject x=list.optJSONObject(i);if(x!=null)grouped.computeIfAbsent(groupKey(x),k->new ArrayList<>()).add(x);
+        }return grouped;
+    }
+    static List<JSONObject> members(JSONArray list,String group){return groups(list).getOrDefault(group,Collections.emptyList());}
+    static List<String> saveGroup(JSONArray list,List<String> urls,String requestedName){
+        if(urls.isEmpty()||urls.size()>2)throw new IllegalArgumentException("Enter a supported ordinary-goods keyword or search URL.");
+        Set<String> sourceSites=new HashSet<>();
+        for(String url:urls)if(search(url,"")==null||!sourceSites.add(site(url)))throw new IllegalArgumentException("Invalid search.");
+        List<JSONObject> existing=new ArrayList<>();Set<String> priorGroups=new HashSet<>();
+        for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x!=null&&urls.contains(x.optString("url"))){existing.add(x);priorGroups.add(groupKey(x));}}
+        if(urls.size()==1&&!existing.isEmpty())throw new IllegalArgumentException("Already saved.");
+        if(existing.size()==urls.size()&&priorGroups.size()==1)throw new IllegalArgumentException("Both sites are already saved together.");
+        for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x!=null&&priorGroups.contains(groupKey(x))&&!urls.contains(x.optString("url")))throw new IllegalArgumentException("This search already belongs to another saved group.");}
+        if(groups(list).size()-priorGroups.size()+1>LIMIT)throw new IllegalArgumentException("100 searches maximum.");
+        String group=existing.isEmpty()?UUID.randomUUID().toString():groupKey(existing.get(0));
+        String name=existing.isEmpty()?requestedName:existing.get(0).optString("name",requestedName);
+        name=name.trim();if(name.isEmpty())name="Saved search";if(name.length()>80)name=name.substring(0,80);
+        List<String> ids=new ArrayList<>();Set<String> savedUrls=new HashSet<>();
+        for(JSONObject x:existing){field(x,"groupId",group);field(x,"name",name);field(x,"paused",false);ids.add(x.optString("id"));savedUrls.add(x.optString("url"));}
+        for(String url:urls)if(!savedUrls.contains(url)){
+            JSONObject x=new JSONObject();String id=UUID.randomUUID().toString();field(x,"id",id);field(x,"groupId",group);field(x,"url",url);field(x,"name",name);field(x,"paused",false);list.put(x);ids.add(id);
+        }
+        return ids;
+    }
+    static JSONArray addQueue(JSONArray queue,Collection<String> ids){
+        Set<String> unique=new LinkedHashSet<>();for(int i=0;i<queue.length();i++)unique.add(queue.optString(i));unique.addAll(ids);
+        JSONArray result=new JSONArray();for(String id:unique)result.put(id);return result;
+    }
+    static boolean safeListing(String url,String name){
+        String s=site(url);Uri u=Uri.parse(url);String path=u.getPath();return path!=null&&ordinary(path)&&ordinary(name)&&(s.equals("HiBid")?path.matches("/lot/\\d+(?:/[^/]+)?/?"):s.equals("Equip-Bid")&&path.matches("/item/[^/]+-\\d+/?"));
+    }
+    static String name(String url){
+        Uri u=Uri.parse(url);String n=u.getQueryParameter("q");
+        if(n==null)n=u.getQueryParameter("searchText");return n==null||n.isEmpty()?"Filtered items":n;
+    }
+    static JSONObject find(JSONArray list,String id){for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x!=null&&id.equals(x.optString("id")))return x;}return null;}
+    static void field(JSONObject o,String k,Object v){try{o.put(k,v);}catch(Exception ignored){}}
+    static JSONArray enabledIds(JSONArray list){
+        JSONArray q=new JSONArray();for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x!=null&&!x.optBoolean("paused"))q.put(x.optString("id"));}return q;
+    }
+    static JSONArray without(JSONArray a,String id){
+        JSONArray b=new JSONArray();for(int i=0;i<a.length();i++)if(!id.equals(a.optString(i)))b.put(a.opt(i));return b;
+    }
+    static JSONArray compare(JSONObject search,Collection<JSONObject> found){
+        LinkedHashSet<String> old=new LinkedHashSet<>();
+        JSONArray past=search.optJSONArray("seen");if(past!=null)for(int i=0;i<past.length();i++)old.add(past.optString(i));
+        LinkedHashSet<String> seen=new LinkedHashSet<>();
+        JSONArray fresh=new JSONArray(),unread=new JSONArray(),latest=new JSONArray();
+        for(JSONObject x:found){String id=x.optString("id");
+            if(!safeListing(x.optString("url"),x.optString("title")))continue;
+            if(latest.length()<20)latest.put(x);
+            if(seen.add(id)&&search.optBoolean("initialized")&&!old.contains(id)){
+                fresh.put(x);if(unread.length()<60)unread.put(x);
+            }
+        }
+        seen.addAll(old);JSONArray retained=new JSONArray();for(String id:seen){if(retained.length()==3000)break;retained.put(id);}
+        Set<String> ids=new HashSet<>();for(int i=0;i<unread.length();i++)ids.add(unread.optJSONObject(i).optString("id"));
+        JSONArray prev=search.optJSONArray("unread");if(prev!=null)for(int i=0;i<prev.length()&&unread.length()<60;i++){JSONObject x=prev.optJSONObject(i);if(x!=null&&safeListing(x.optString("url"),x.optString("title"))&&ids.add(x.optString("id")))unread.put(x);}
+        field(search,"latest",latest);field(search,"seen",retained);field(search,"unread",unread);field(search,"initialized",true);return fresh;
+    }
+}
