@@ -41,16 +41,21 @@ jobs:
           mkdir -p /tmp/sync-request-test
           javac -d /tmp/sync-request-test app/src/main/java/com/baprecision/auctionwatch/SyncRequestQueue.java tests/SyncRequestQueueTest.java
           java -cp /tmp/sync-request-test com.baprecision.auctionwatch.SyncRequestQueueTest
+      - name: Test foreground Wi-Fi warning policy
+        run: |
+          mkdir -p /tmp/wifi-warning-test
+          javac -d /tmp/wifi-warning-test app/src/main/java/com/baprecision/auctionwatch/ForegroundWifiWarning.java tests/ForegroundWifiWarningTest.java
+          java -cp /tmp/wifi-warning-test com.baprecision.auctionwatch.ForegroundWifiWarningTest
       - name: Build release APK for private signing
         run: gradle --no-daemon :app:assembleRelease
       - name: Prepare signing inputs
         run: |
           mkdir -p deliverables
-          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2.6-unsigned.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2.7-unsigned.apk
           cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" deliverables/apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_v1.4.2.6-signing-inputs
+          name: Auction_Search_Watch_v1.4.2.7-signing-inputs
           path: deliverables/
           if-no-files-found: error
 
