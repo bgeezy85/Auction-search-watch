@@ -41,10 +41,10 @@ jobs:
       - name: Prepare signing inputs
         run: |
           mkdir -p deliverables
-          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.3-unsigned.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.5.0-unsigned.apk
           cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" deliverables/apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_v1.4.3-signing-inputs
+          name: Auction_Search_Watch_v1.5.0-signing-inputs
           path: deliverables/
           if-no-files-found: error

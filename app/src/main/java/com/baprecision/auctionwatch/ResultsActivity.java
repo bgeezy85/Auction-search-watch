@@ -15,8 +15,7 @@ import org.json.*;
 import java.util.*;
 
 public final class ResultsActivity extends Activity {
-    private static final int INK=0xff142b31, MUTED=0xff50666c, TEAL=0xff087d71,
-        BG=0xfff2f5f6, WHITE=Color.WHITE, LINE=0xffdce5e7;
+    private int INK,MUTED,TEAL,BG,SURFACE,LINE;private static final int WHITE=Color.WHITE;private ThemePalette palette;
     private SharedPreferences prefs;
     private String group="";
     private boolean newOnly=false;
@@ -62,7 +61,7 @@ public final class ResultsActivity extends Activity {
     private Button action(String s,Runnable run){
         Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(14);
         b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setMinimumWidth(0);b.setMinWidth(0);
-        padding(b,10,4,10,4);b.setTextColor(TEAL);b.setBackground(background(WHITE,LINE,10));
+        padding(b,10,4,10,4);b.setTextColor(TEAL);b.setBackground(background(SURFACE,LINE,10));
         b.setOnClickListener(v->run.run());return b;
     }
     private LinearLayout.LayoutParams weight(int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1f);p.leftMargin=dp(margin);return p;}
@@ -78,14 +77,14 @@ public final class ResultsActivity extends Activity {
         });return s;
     }
     @Override protected void onCreate(Bundle state){
+        palette=ThemePalette.apply(this);INK=palette.ink;MUTED=palette.muted;TEAL=palette.accent;BG=palette.bg;SURFACE=palette.surface;LINE=palette.line;
         super.onCreate(state);prefs=Store.prefs(this);
         group=getIntent().getStringExtra("group");if(group==null)group="";
         newOnly=state==null?getIntent().getBooleanExtra("newOnly",false):state.getBoolean("newOnly");
         if(state!=null){siteFilter=0;sortMode=state.getInt("sort");areaMode=state.getInt("area");}
         else sortMode=prefs.getInt("resultsSort",0);
         area=new GeoIndex.Area(this);
-        getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        palette.bars(this);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         LinearLayout root=vertical();root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);setContentView(root);
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -97,7 +96,7 @@ public final class ResultsActivity extends Activity {
         Button back=action("‹ Back",this::finish);back.setContentDescription("Back to saved searches");top.addView(back,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout titles=vertical();LinearLayout.LayoutParams tparams=weight(12);top.addView(titles,tparams);
         heading=text("Auction results",22,INK,true);heading.setMaxLines(2);titles.addView(heading);
-        summary=text("",14,MUTED,false);titles.addView(summary);
+        summary=text("Loading saved results…",14,MUTED,false);titles.addView(summary);
         areaSummary=text("",13,MUTED,false);padding(areaSummary,0,9,0,7);header.addView(areaSummary);
         LinearLayout modes=horizontal();header.addView(modes);
         all=action("All results",()->{newOnly=false;refresh(true);});
@@ -112,7 +111,7 @@ public final class ResultsActivity extends Activity {
         LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(8);header.addView(areas,ap);
         filter=new EditText(this);filter.setHint("Filter item, auction house or city");filter.setSingleLine(true);filter.setTextSize(15);
         filter.setInputType(android.text.InputType.TYPE_CLASS_TEXT);filter.setSelectAllOnFocus(false);
-        filter.setBackground(background(WHITE,LINE,10));padding(filter,12,9,12,9);filter.setMinHeight(dp(48));
+        filter.setTextColor(INK);filter.setHintTextColor(MUTED);filter.setBackground(background(SURFACE,LINE,10));padding(filter,12,9,12,9);filter.setMinHeight(dp(48));
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.topMargin=dp(8);header.addView(filter,fp);
         if(state!=null)filter.setText(state.getString("filter",""));
         filter.addTextChangedListener(new TextWatcher(){
@@ -145,64 +144,85 @@ public final class ResultsActivity extends Activity {
             JSONObject x=arr.optJSONObject(i);if(x!=null&&Store.automaticAllowed(x.optString("url"))&&Store.safeListing(x.optString("url"),x.optString("title")))dest.put(key(x),x);
         }
     }
-    private boolean scope(Hit h){
-        if(!area.enabled||areaMode==3)return true;
-        if(areaMode==2)return !Double.isFinite(h.distance);
-        if(areaMode==1)return Double.isFinite(h.distance)&&h.distance>area.miles;
-        return Double.isFinite(h.distance)&&h.distance<=area.miles;
+    private List<JSONObject> resultMembers(JSONArray data){
+        if(!group.isEmpty())return Store.members(data,group);
+        ArrayList<JSONObject> members=new ArrayList<>();for(int i=0;i<data.length();i++){JSONObject r=data.optJSONObject(i);if(r!=null)members.add(r);}return members;
     }
+    private static boolean scope(Hit h,GeoIndex.Area a,int region){
+        if(!a.enabled||region==3)return true;
+        if(region==2)return !Double.isFinite(h.distance);
+        if(region==1)return Double.isFinite(h.distance)&&h.distance>a.miles;
+        return Double.isFinite(h.distance)&&h.distance<=a.miles;
+    }
+    private static final class Prepared {
+        final String raw,heading;final List<JSONObject> members;final Map<String,JSONObject> latest=new LinkedHashMap<>(),unread=new LinkedHashMap<>();
+        Prepared(String r,String h,List<JSONObject> m){raw=r;heading=h;members=m;}
+    }
+    private Prepared prepared;
+    private final java.util.concurrent.ExecutorService resultWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.os.Handler ui=new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pending;
+    private java.util.concurrent.Future<?> task;
+    private int generation=0;
     private void refresh(boolean scrollTop){
-        if(adapter==null||filter==null)return;
-        List<JSONObject> members=Store.members(Store.array(prefs,"searches"),group);
-        heading.setText(members.isEmpty()?"Auction results":members.get(0).optString("name","Auction results"));
-        LinkedHashMap<String,JSONObject> latest=new LinkedHashMap<>(),unread=new LinkedHashMap<>();
-        for(JSONObject x:members){if(Store.automaticAllowed(x.optString("url"))){collect(x.optJSONArray("latest"),latest);collect(x.optJSONArray("unread"),unread);}}
-        int nearbyNew=0;for(JSONObject x:unread.values())if(area.includes(x))nearbyNew++;
-        int nearbyTotal=0;for(JSONObject x:latest.values())if(area.includes(x))nearbyTotal++;
-        all.setText("All ("+nearbyTotal+")");newMatches.setText("New ("+nearbyNew+")");
-        styledMode(all,!newOnly);styledMode(newMatches,newOnly);clear.setEnabled(!unread.isEmpty());clear.setAlpha(unread.isEmpty()?.55f:1f);
-        String query=filter.getText().toString().trim().toLowerCase(Locale.ROOT);
-        ArrayList<Hit> visible=new ArrayList<>();
-        Map<String,JSONObject> chosen=newOnly?unread:latest;
-        int unknown=0,outside=0;for(JSONObject x:chosen.values()){
-            Hit h=new Hit(x,unread.containsKey(key(x)),area);
-            if(area.enabled){if(!Double.isFinite(h.distance))unknown++;else if(h.distance>area.miles)outside++;}
-            if(siteFilter==1&&!h.site.equals("Equip-Bid")||siteFilter==2&&!h.site.equals("HiBid"))continue;
-            if(!scope(h))continue;
-            if(!query.isEmpty()&&!(h.title+" "+h.house+" "+h.location+" "+h.site).toLowerCase(Locale.ROOT).contains(query))continue;
-            visible.add(h);
-        }
-        Comparator<Hit> byTitle=Comparator.comparing(h->h.title,String.CASE_INSENSITIVE_ORDER);
-        Comparator<Hit> byDistance=Comparator.comparingDouble(h->Double.isFinite(h.distance)?h.distance:Double.POSITIVE_INFINITY);
-        Comparator<Hit> byHouse=Comparator.comparing((Hit h)->h.house.isEmpty()).thenComparing(Hit::houseKey);
-        if(sortMode==0)visible.sort(byHouse.thenComparing(byDistance).thenComparing(byTitle));
-        else if(sortMode==1)visible.sort(byDistance.thenComparing(byTitle));else visible.sort(byTitle);
-        rows.clear();
-        if(sortMode==0){
-            int at=0;while(at<visible.size()){
-                Hit first=visible.get(at);int end=at+1;while(end<visible.size()&&first.houseKey().equals(visible.get(end).houseKey()))end++;
-                rows.add(new Row(first.houseLabel(),end-at));for(int j=at;j<end;j++)rows.add(new Row(visible.get(j)));at=end;
-            }
-        }else for(Hit h:visible)rows.add(new Row(h));
-        String suffix=area.enabled&&areaMode==0?" · "+outside+" outside · "+unknown+" unknown":"";
-        summary.setText(visible.size()+" shown"+suffix);
-        list.setVisibility(rows.isEmpty()?View.GONE:View.VISIBLE);empty.setVisibility(rows.isEmpty()?View.VISIBLE:View.GONE);
-        if(rows.isEmpty()){
-            if(members.isEmpty())empty.setText("This saved search was removed.");
-            else if(!query.isEmpty())empty.setText("No matches for this filter. Try another keyword.");
-            else if(chosen.isEmpty())empty.setText(newOnly?"No new matches.":"No results saved yet. Run a complete search first.");
-            else if(area.enabled&&areaMode==0)empty.setText("No matches within "+area.miles+" miles. Choose another location filter to see outside or unknown locations.");
-            else empty.setText("No matching results for the selected filters.");
-        }
-        adapter.notifyDataSetChanged();if(scrollTop&&!rows.isEmpty())list.setSelection(0);
+        if(adapter==null||filter==null||resultWorker.isShutdown())return;
+        final int token=++generation;
+        if(pending!=null)ui.removeCallbacks(pending);if(task!=null)task.cancel(true);
+        final String query=filter.getText().toString().trim().toLowerCase(Locale.ROOT);
+        final boolean onlyNew=newOnly;final int sortChoice=sortMode,region=areaMode;final GeoIndex.Area selectedArea=area;
+        pending=()->task=resultWorker.submit(()->{
+            try{
+                String raw=prefs.getString("searches","[]");
+                Prepared data=prepared;
+                if(data==null||!data.raw.equals(raw)){
+                    List<JSONObject> members=resultMembers(new JSONArray(raw));
+                    data=new Prepared(raw,group.isEmpty()?"All auction results":members.isEmpty()?"Auction results":members.get(0).optString("name","Auction results"),members);
+                    for(JSONObject x:members){if(Thread.currentThread().isInterrupted())return;if(Store.automaticAllowed(x.optString("url"))){collect(x.optJSONArray("latest"),data.latest);collect(x.optJSONArray("unread"),data.unread);}}
+                    prepared=data;
+                }
+                int nearbyNew=0,nearbyTotal=0;
+                for(JSONObject x:data.unread.values())if(selectedArea.includes(x))nearbyNew++;
+                for(JSONObject x:data.latest.values())if(selectedArea.includes(x))nearbyTotal++;
+                Map<String,JSONObject> chosen=onlyNew?data.unread:data.latest;
+                ArrayList<Hit> visible=new ArrayList<>();int unknown=0,outside=0;
+                for(JSONObject x:chosen.values()){
+                    if(Thread.currentThread().isInterrupted())return;
+                    Hit h=new Hit(x,data.unread.containsKey(key(x)),selectedArea);
+                    if(selectedArea.enabled){if(!Double.isFinite(h.distance))unknown++;else if(h.distance>selectedArea.miles)outside++;}
+                    if(!scope(h,selectedArea,region))continue;
+                    if(!query.isEmpty()&&!(h.title+" "+h.house+" "+h.location+" "+h.site).toLowerCase(Locale.ROOT).contains(query))continue;
+                    visible.add(h);
+                }
+                Comparator<Hit> byTitle=Comparator.comparing(h->h.title,String.CASE_INSENSITIVE_ORDER);
+                Comparator<Hit> byDistance=Comparator.comparingDouble(h->Double.isFinite(h.distance)?h.distance:Double.POSITIVE_INFINITY);
+                Comparator<Hit> byHouse=Comparator.comparing((Hit h)->h.house.isEmpty()).thenComparing(Hit::houseKey);
+                if(sortChoice==0)visible.sort(byHouse.thenComparing(byDistance).thenComparing(byTitle));
+                else if(sortChoice==1)visible.sort(byDistance.thenComparing(byTitle));else visible.sort(byTitle);
+                ArrayList<Row> next=new ArrayList<>();
+                if(sortChoice==0){int at=0;while(at<visible.size()){Hit first=visible.get(at);int end=at+1;while(end<visible.size()&&first.houseKey().equals(visible.get(end).houseKey()))end++;next.add(new Row(first.houseLabel(),end-at));for(int j=at;j<end;j++)next.add(new Row(visible.get(j)));at=end;}}
+                else for(Hit h:visible)next.add(new Row(h));
+                String suffix=selectedArea.enabled&&region==0?" · "+outside+" outside · "+unknown+" unknown":"";
+                String title=data.heading,summaryText=visible.size()+" shown"+suffix;
+                boolean hasUnread=!data.unread.isEmpty();int allCount=nearbyTotal,newCount=nearbyNew;
+                String emptyMessage=data.members.isEmpty()?"No saved searches.":!query.isEmpty()?"No matches for this filter.":chosen.isEmpty()?(onlyNew?"No new matches.":"No results saved yet."):"No matching results for selected filters.";
+                ui.post(()->{if(token!=generation||isFinishing()||isDestroyed())return;
+                    heading.setText(title);summary.setText(summaryText);all.setText("All ("+allCount+")");newMatches.setText("New ("+newCount+")");
+                    styledMode(all,!onlyNew);styledMode(newMatches,onlyNew);clear.setEnabled(hasUnread);clear.setAlpha(hasUnread?1f:.55f);
+                    rows.clear();rows.addAll(next);list.setVisibility(rows.isEmpty()?View.GONE:View.VISIBLE);empty.setVisibility(rows.isEmpty()?View.VISIBLE:View.GONE);empty.setText(emptyMessage);
+                    adapter.notifyDataSetChanged();if(scrollTop&&!rows.isEmpty())list.setSelection(0);
+                });
+            }catch(Exception e){ui.post(()->{if(token==generation&&!isDestroyed()){summary.setText("Unable to load saved results");if(rows.isEmpty()){empty.setText("Unable to read results. Reopen this screen.");empty.setVisibility(View.VISIBLE);}}});}
+        });
+        ui.postDelayed(pending,scrollTop?100:40);
     }
-    private void styledMode(Button b,boolean selected){b.setBackground(background(selected?TEAL:WHITE,selected?TEAL:LINE,10));b.setTextColor(selected?WHITE:INK);}
+    @Override protected void onDestroy(){generation++;if(pending!=null)ui.removeCallbacks(pending);if(task!=null)task.cancel(true);resultWorker.shutdownNow();super.onDestroy();}
+    private void styledMode(Button b,boolean selected){b.setBackground(background(selected?palette.selected:SURFACE,selected?palette.selected:LINE,10));b.setTextColor(selected?WHITE:INK);}
     private void clearNew(){
         new AlertDialog.Builder(this).setTitle("Clear new matches?")
             .setMessage("Clears all new indicators for this saved search, including matches outside the radius. Saved results remain.")
             .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{
                 JSONArray a=Store.array(prefs,"searches");NotificationManager nm=getSystemService(NotificationManager.class);
-                for(JSONObject x:Store.members(a,group)){Store.field(x,"unread",new JSONArray());if(nm!=null)nm.cancel(x.optString("id").hashCode());}
+                for(JSONObject x:resultMembers(a)){Store.field(x,"unread",new JSONArray());if(nm!=null)nm.cancel(x.optString("id").hashCode());}
                 Store.put(prefs,"searches",a);refresh(true);Toast.makeText(this,"New matches cleared",Toast.LENGTH_SHORT).show();
             }).show();
     }
@@ -223,69 +243,53 @@ public final class ResultsActivity extends Activity {
         public int getItemViewType(int pos){return getItem(pos).hit==null?0:1;}
         public boolean areAllItemsEnabled(){return false;}
         public boolean isEnabled(int pos){return getItem(pos).hit!=null;}
+        private class HeaderViews {
+            final LinearLayout section=vertical();final TextView title,count;
+            HeaderViews(){padding(section,0,20,0,10);LinearLayout header=horizontal();header.setBackground(background(palette.header,0,12));padding(header,15,14,12,14);
+                title=text("",19,WHITE,true);if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);header.addView(title,weight(0));
+                count=badge("",WHITE,0xff315b65);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.leftMargin=dp(9);header.addView(count,cp);section.addView(header,new LinearLayout.LayoutParams(-1,-2));section.setTag(this);}
+            void bind(Row r){title.setText(r.label);count.setText(r.count+(r.count==1?" item":" items"));}
+        }
+        private class CardViews {
+            final LinearLayout holder=vertical(),card=vertical();
+            final TextView title,source,mark,house,location,distance,photoStatus;
+            final ImageView image=new ImageView(ResultsActivity.this);final FrameLayout photoFrame=new FrameLayout(ResultsActivity.this);
+            Hit current;
+            CardViews(){
+                padding(holder,0,0,0,10);card.setBackground(background(SURFACE,LINE,14));padding(card,15,14,15,12);holder.addView(card,new LinearLayout.LayoutParams(-1,-2));holder.setTag(this);
+                LinearLayout chips=horizontal();card.addView(chips);source=badge("Equip-Bid",palette.dark?0xffa5e7dd:0xff08645b,palette.dark?0xff27464b:0xffe1f3ef);chips.addView(source);
+                mark=badge("New",palette.dark?0xffffdaa1:0xff8e4704,palette.dark?0xff50391d:0xffffedd6);LinearLayout.LayoutParams markP=new LinearLayout.LayoutParams(-2,-2);markP.leftMargin=dp(8);chips.addView(mark,markP);
+                photoFrame.setBackground(background(palette.photo,LINE,12));photoFrame.setClipToOutline(true);LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(178));pp.topMargin=dp(12);card.addView(photoFrame,pp);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);padding(image,6,6,6,6);image.setContentDescription("Main item photo. Tap to enlarge.");photoFrame.addView(image,new FrameLayout.LayoutParams(-1,-1));
+                photoStatus=text("Loading photo…",13,MUTED,false);photoStatus.setGravity(Gravity.CENTER);photoFrame.addView(photoStatus,new FrameLayout.LayoutParams(-1,-1));
+                image.setOnClickListener(v->showPhoto(current,image));
+                title=text("",19,INK,true);title.setLineSpacing(dp(2),1f);padding(title,0,11,0,11);card.addView(title);
+                house=detail("Auction house");location=detail("Location");
+                distance=text("",15,MUTED,true);padding(distance,0,6,0,8);card.addView(distance);
+                Button view=action("View listing ↗",()->{if(current!=null)open(current);});view.setTextColor(WHITE);view.setBackground(background(palette.selected,0,10));LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,-2);vp.topMargin=dp(9);card.addView(view,vp);
+            }
+            TextView detail(String label){TextView l=text(label,12,MUTED,true);padding(l,0,0,0,3);card.addView(l);TextView v=text("",16,INK,false);padding(v,0,0,0,9);card.addView(v);return v;}
+            void bind(Hit h){
+                current=h;source.setText(h.site);mark.setVisibility(h.isNew?View.VISIBLE:View.GONE);title.setText(h.title);
+                house.setText(h.house.isEmpty()?"Not listed":h.house);location.setText(h.location.isEmpty()?"Not listed":h.location);
+                distance.setVisibility(area.origin!=null?View.VISIBLE:View.GONE);distance.setText(Double.isFinite(h.distance)?String.format(Locale.US,"%.0f mi away (est.)",h.distance):"Distance unavailable");distance.setTextColor(Double.isFinite(h.distance)&&area.enabled&&h.distance<=area.miles?TEAL:MUTED);
+                String photo=h.data.optString("imageUrl");boolean available=Store.safeImage(photo);
+                photoFrame.getLayoutParams().height=dp(available?178:58);photoFrame.requestLayout();
+                if(!available){image.setTag("");image.setImageDrawable(null);photoStatus.setVisibility(View.VISIBLE);photoStatus.setText("Photo not available");return;}
+                if(photo.equals(image.getTag())&&image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)return;
+                image.setImageDrawable(null);photoStatus.setVisibility(View.VISIBLE);photoStatus.setText("Loading photo…");ListingPhotos.load(photo,image,photoStatus);
+            }
+        }
         public View getView(int pos,View old,android.view.ViewGroup parent){
-            Row row=getItem(pos);
-            if(row.hit==null){
-                LinearLayout section=vertical();padding(section,0,20,0,10);
-                LinearLayout header=horizontal();
-                header.setBackground(background(0xff183c46,0,12));padding(header,15,14,12,14);
-                TextView title=text(row.label,19,WHITE,true);title.setLineSpacing(dp(2),1f);
-                if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
-                header.addView(title,weight(0));
-                TextView count=badge(row.count+(row.count==1?" item":" items"),WHITE,0xff315b65);
-                LinearLayout.LayoutParams countParams=new LinearLayout.LayoutParams(-2,-2);countParams.leftMargin=dp(9);header.addView(count,countParams);
-                section.addView(header,new LinearLayout.LayoutParams(-1,-2));return section;
-            }
-            Hit h=row.hit;
-            LinearLayout holder=vertical();padding(holder,0,0,0,10);
-            LinearLayout card=vertical();card.setBackground(background(WHITE,LINE,14));padding(card,15,14,15,12);holder.addView(card,new LinearLayout.LayoutParams(-1,-2));
-            LinearLayout chips=horizontal();card.addView(chips);
-            TextView source=badge(h.site,h.site.equals("HiBid")?0xff174a8b:0xff08645b,h.site.equals("HiBid")?0xffe5effe:0xffe1f3ef);
-            chips.addView(source);
-            if(h.isNew){TextView mark=badge("New",0xff8e4704,0xffffedd6);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.leftMargin=dp(8);chips.addView(mark,p);}
-            addPhoto(card,h);
-            TextView title=text(h.title,19,INK,true);title.setLineSpacing(dp(2),1f);padding(title,0,11,0,11);card.addView(title);
-            addDetail(card,"Auction house",h.house.isEmpty()?"Not listed":h.house);
-            addDetail(card,"Location",h.location.isEmpty()?"Not listed":h.location);
-            if(area.origin!=null){
-                String dist=Double.isFinite(h.distance)?String.format(Locale.US,"%.0f mi away (est.)",h.distance):"Distance unavailable";
-                TextView d=text(dist,15,Double.isFinite(h.distance)&&area.enabled&&h.distance<=area.miles?TEAL:MUTED,true);padding(d,0,6,0,8);card.addView(d);
-            }
-            Button view=action("View listing ↗",()->open(h));view.setTextColor(WHITE);view.setBackground(background(TEAL,0,10));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(9);card.addView(view,p);
-            return holder;
+            Row r=getItem(pos);
+            if(r.hit==null){HeaderViews view=old!=null&&old.getTag() instanceof HeaderViews?(HeaderViews)old.getTag():new HeaderViews();view.bind(r);return view.section;}
+            CardViews view=old!=null&&old.getTag() instanceof CardViews?(CardViews)old.getTag():new CardViews();view.bind(r.hit);return view.holder;
         }
-        private void addPhoto(LinearLayout card,Hit hit){
-            String photo=hit.data.optString("imageUrl");
-            if(!Store.safeImage(photo)){
-                TextView absent=text("Photo not available",12,MUTED,false);
-                padding(absent,0,8,0,0);card.addView(absent);return;
-            }
-            FrameLayout frame=new FrameLayout(ResultsActivity.this);
-            frame.setBackground(background(0xffeef2f3,0xffdce5e7,12));frame.setClipToOutline(true);
-            LinearLayout.LayoutParams frameParams=new LinearLayout.LayoutParams(-1,dp(178));frameParams.topMargin=dp(12);
-            card.addView(frame,frameParams);
-            ImageView image=new ImageView(ResultsActivity.this);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);padding(image,6,6,6,6);
-            image.setContentDescription("Main item photo. Tap to enlarge.");
-            frame.addView(image,new FrameLayout.LayoutParams(-1,-1));
-            TextView status=text("Loading photo…",13,MUTED,false);status.setGravity(Gravity.CENTER);
-            frame.addView(status,new FrameLayout.LayoutParams(-1,-1));
-            ListingPhotos.load(photo,image,status);
-            image.setOnClickListener(v->{
-                if(!(image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable))return;
-                ImageView large=new ImageView(ResultsActivity.this);
-                large.setImageBitmap(((android.graphics.drawable.BitmapDrawable)image.getDrawable()).getBitmap());
-                large.setScaleType(ImageView.ScaleType.FIT_CENTER);large.setAdjustViewBounds(true);
-                FrameLayout panel=new FrameLayout(ResultsActivity.this);padding(panel,12,8,12,8);
-                int limit=Math.min(dp(440),getResources().getDisplayMetrics().heightPixels/2);
-                panel.addView(large,new FrameLayout.LayoutParams(-1,limit));
-                new AlertDialog.Builder(ResultsActivity.this).setTitle(hit.title).setView(panel).setPositiveButton("Close",null).show();
-            });
-        }
-        private void addDetail(LinearLayout card,String label,String value){
-            TextView l=text(label,12,MUTED,true);padding(l,0,0,0,3);card.addView(l);
-            TextView v=text(value,16,INK,false);padding(v,0,0,0,9);card.addView(v);
-        }
+    }
+    private void showPhoto(Hit hit,ImageView image){
+        if(hit==null||!(image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable))return;
+        ImageView large=new ImageView(this);large.setImageBitmap(((android.graphics.drawable.BitmapDrawable)image.getDrawable()).getBitmap());large.setScaleType(ImageView.ScaleType.FIT_CENTER);large.setAdjustViewBounds(true);
+        FrameLayout panel=new FrameLayout(this);padding(panel,12,8,12,8);int limit=Math.min(dp(440),getResources().getDisplayMetrics().heightPixels/2);panel.addView(large,new FrameLayout.LayoutParams(-1,limit));
+        new AlertDialog.Builder(this).setTitle(hit.title).setView(panel).setPositiveButton("Close",null).show();
     }
 }
