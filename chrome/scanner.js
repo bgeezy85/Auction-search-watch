@@ -2,21 +2,21 @@
 export async function readResults(priorIds = [], maxWait = 18000) {
 
   // Only use city/region text printed inside the matching listing card.
-  function listingCard(anchor, hibid){
-    let card=hibid?anchor.closest("app-auction-lot-card"):anchor.closest('[id^="itemCard-"]');
+  function listingCard(anchor){
+    let card=anchor.closest('[id^="itemCard-"]');
     if(!card){
       for(let p=anchor.parentElement;p&&p.tagName!=="MAIN"&&p.tagName!=="BODY";p=p.parentElement){
-        const ids=new Set([...p.querySelectorAll(hibid?'a[href*="/lot/"]':'a[href*="/item/"]')].map(a=>{try{return new URL(a.href).pathname;}catch{return ""}}));
+        const ids=new Set([...p.querySelectorAll('a[href*="/item/"]')].map(a=>{try{return new URL(a.href).pathname;}catch{return ""}}));
         if(ids.size>1)break;
         if(ids.size===1)card=p;
       }
     }
     return card;
   }
-  function auctionHouse(anchor,hibid){
-    const card=listingCard(anchor,hibid);
+  function auctionHouse(anchor){
+    const card=listingCard(anchor);
     if(!card)return "";
-    const hrefPattern=hibid?/^\/company\/\d+/i:/^\/seller\/\d+/i;
+    const hrefPattern=/^\/seller\/\d+/i;
     for(const a of card.querySelectorAll("a[href]")){
       try{
         if(!hrefPattern.test(new URL(a.href).pathname))continue;
@@ -27,8 +27,8 @@ export async function readResults(priorIds = [], maxWait = 18000) {
     return "";
   }
   // Prefer the photo inside the same listing link; never use another card's images.
-  function listingImage(anchor,hibid){
-    const card=listingCard(anchor,hibid);
+  function listingImage(anchor){
+    const card=listingCard(anchor);
     if(!card)return "";
     let target;
     try{target=new URL(anchor.href).pathname.replace(/\/$/,"");}catch{return "";}
@@ -63,8 +63,8 @@ export async function readResults(priorIds = [], maxWait = 18000) {
     }
     return chosen;
   }
-  function auctionLocation(anchor,hibid){
-    const card=listingCard(anchor,hibid);
+  function auctionLocation(anchor){
+    const card=listingCard(anchor);
     if(!card)return "";
     const regions="AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT|Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Alberta|British Columbia|Manitoba|New Brunswick|Newfoundland and Labrador|Nova Scotia|Ontario|Prince Edward Island|Quebec|Saskatchewan|Yukon";
     const re=new RegExp("^[\\p{L}][\\p{L} .’'-]{0,60},\\s*(?:"+regions+")(?:\\s+\\d{5}(?:-\\d{4})?)?$","iu");
@@ -83,9 +83,8 @@ export async function readResults(priorIds = [], maxWait = 18000) {
   const old = priorIds.join(",");
   let stableSince = 0, last = "";
   while (Date.now()-start < maxWait) {
-    const hibid=location.hostname==="hibid.com"||location.hostname.endsWith(".hibid.com");
-    if (hibid?!/^\/lots(?:\/|$)/.test(location.pathname):!/^\/item\/?$/.test(location.pathname)) return {error:"The site redirected away from item search."};
-    if(hibid)return {error:"HiBid uses official saved-search alerts."};
+    if(!["equip-bid.com","www.equip-bid.com","ebauction.com","www.ebauction.com"].includes(location.hostname))return {error:"Unsupported auction website.",blocked:true};
+    if(!/^\/item\/?$/.test(location.pathname))return {error:"The site redirected away from item search."};
     const bodyText=(document.body?.innerText||"").slice(0,12000);
     if(/(?:access denied|request blocked|verify (?:that )?you are human|security challenge|too many requests)/i.test(bodyText)&&!document.querySelector('[id^="itemCard-"]'))return {error:"Website access restricted. Automatic checks stopped.",blocked:true};
     const heading = [...document.querySelectorAll("main h1")].find(el => /^Items\s*\([\d,]+\)/i.test(el.textContent.trim()));
@@ -95,12 +94,12 @@ export async function readResults(priorIds = [], maxWait = 18000) {
       const id = card.id.match(/^itemCard-(\d+)$/)?.[1];
       const link = [...card.querySelectorAll('a[href^="/item/"],a[href*="/item/"]')].find(a=>a.querySelector("h5,h4,h3")) || card.querySelector('a[href^="/item/"],a[href*="/item/"]');
       const title = link?.querySelector("h5,h4,h3")?.textContent || link?.textContent || link?.querySelector("img")?.alt;
-      if (id && link && title?.trim()) map.set(id,{id,title:title.trim().slice(0,240),url:link.href,location:auctionLocation(link,hibid),house:auctionHouse(link,hibid),imageUrl:listingImage(link,hibid)});
+      if (id && link && title?.trim()) map.set(id,{id,title:title.trim().slice(0,240),url:link.href,location:auctionLocation(link),house:auctionHouse(link),imageUrl:listingImage(link)});
     }
     // Alternate markup uses a heading within a link even if card IDs change.
     if (!map.size) for (const h of document.querySelectorAll("main a[href*='/item/'] h5, main a[href*='/item/'] h4, main a[href*='/item/'] h3")) {
       const a=h.closest("a"), id = new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
-      if (id && h.textContent.trim()) map.set(id,{id,title:h.textContent.trim().slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid),imageUrl:listingImage(a,hibid)});
+      if (id && h.textContent.trim()) map.set(id,{id,title:h.textContent.trim().slice(0,240),url:a.href,location:auctionLocation(a),house:auctionHouse(a),imageUrl:listingImage(a)});
     }
     const items=[...map.values()], signature=items.map(x=>x.id).join(",");
     const next = document.querySelector('nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');

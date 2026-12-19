@@ -19,10 +19,10 @@ final class SyncProfile {
     static Entry term(String raw){
         if(Store.search(raw,"")==null)return null;
         String site=Store.site(raw);if(site.isEmpty())return null;
-        boolean hi=site.equals("HiBid");String k=Uri.parse(raw).getQueryParameter(hi?"q":"searchText");
+        String k=Uri.parse(raw).getQueryParameter("searchText");
         if(k==null)return null;k=k.trim();
         if(k.isEmpty()||k.length()>120||k.contains("://")||!Store.ordinary(k))return null;
-        return new Entry(hi?"hibid":"equip",k);
+        return new Entry("equip",k);
     }
     static String name(String n,String fallback){n=n.trim();return n.isEmpty()||!Store.ordinary(n)?fallback:n.substring(0,Math.min(80,n.length()));}
     static JSONObject exportProfile(Context c){
@@ -59,10 +59,11 @@ final class SyncProfile {
             Group g=new Group();HashSet<String> seen=new HashSet<>();
             for(int j=0;j<entries.length();j++){
                 JSONObject r=entries.optJSONObject(j);String site=r==null?"":r.optString("site"),keyword=r==null?"":r.optString("keyword").trim();
-                if((!site.equals("equip")&&!site.equals("hibid"))||!seen.add(site)||keyword.isEmpty()||keyword.length()>120||keyword.contains("://")||!Store.ordinary(keyword))throw new IOException("File contains an unsupported search. Nothing was imported.");
+                if(site.equals("hibid"))continue; // Legacy server/profile records are ignored.
+                if(!site.equals("equip")||!seen.add(site)||keyword.isEmpty()||keyword.length()>120||keyword.contains("://")||!Store.ordinary(keyword))throw new IOException("File contains an unsupported search. Nothing was imported.");
                 g.searches.add(new Entry(site,keyword));
             }
-            g.name=name(raw.optString("name"),g.searches.get(0).keyword);profile.groups.add(g);
+            if(!g.searches.isEmpty()){g.name=name(raw.optString("name"),g.searches.get(0).keyword);profile.groups.add(g);}
         }
         JSONObject settings=source.optJSONObject("settings");if(settings!=null){
             if(settings.has("theme")){String theme=settings.optString("theme");if(!Arrays.asList("light","dark","system").contains(theme))throw new IOException("Invalid theme.");profile.theme=theme;}
@@ -79,7 +80,7 @@ final class SyncProfile {
         for(Group group:profile.groups){
             Set<String> keys=new HashSet<>();for(int i=0;i<records.length();i++){JSONObject r=records.optJSONObject(i);if(r!=null){Entry e=term(r.optString("url"));if(e!=null)keys.add(e.key());}}
             ArrayList<String> urls=new ArrayList<>();
-            for(Entry e:group.searches)if(!keys.contains(e.key())){String u=Store.search(e.keyword,e.site.equals("hibid")?"HiBid":"Equip-Bid");if(u!=null)urls.add(u);}
+            for(Entry e:group.searches)if(!keys.contains(e.key())){String u=Store.search(e.keyword,"Equip-Bid");if(u!=null)urls.add(u);}
             if(urls.isEmpty()||Store.groups(records).size()>=Store.LIMIT){skipped++;continue;}
             Set<String> existing=new HashSet<>();for(int i=0;i<records.length();i++){JSONObject r=records.optJSONObject(i);if(r!=null)existing.add(r.optString("id"));}
             try{List<String> ids=Store.saveGroup(records,urls,group.name);for(String id:ids)if(!existing.contains(id)){JSONObject r=Store.find(records,id);if(r!=null)Store.field(r,"paused",true);}added++;}catch(IllegalArgumentException e){skipped++;}

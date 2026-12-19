@@ -20,9 +20,9 @@ function scan({count=1,items=[[12,'Wood table']],next=false,blocked=false,busy=f
   const document={baseURI:'https://www.equip-bid.com/item',querySelector(sel){return sel.startsWith('main')?main:sel.startsWith('nav')&&next?n:null;}};
   return JSON.parse(JSON.stringify(vm.runInNewContext(src,{location:{hostname:'www.equip-bid.com',pathname:'/item'},document,URL})));
 }
-test('HiBid is manual only: no DOM reads or extraction on HiBid',()=>{
-  const r=vm.runInNewContext(src,{location:{hostname:'hibid.com',pathname:'/lots'},URL,document:{querySelector(){throw Error('No HiBid DOM access permitted');}}});
-  assert.equal(r.manualOnly,true);
+test('unsupported marketplace cannot be read',()=>{
+  const r=vm.runInNewContext(src,{location:{hostname:'hibid.com',pathname:'/lots'},URL,document:{querySelector(){throw Error('No unsupported-site DOM access permitted');}}});
+  assert.equal(r.accessRestricted,true);
 });
 test('valid Equip-Bid results and next page',()=>{
   const r=scan({count:2,items:[[1,'Desk'],[2,'Chair']],next:true});assert.equal(r.ready,true);assert.equal(r.items.length,2);assert.equal(r.hasNext,true);

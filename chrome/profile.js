@@ -1,11 +1,11 @@
-import {groupSearches,siteFor,searchURL,ordinaryGoods,keywordURL,planSave} from './core.js';
+import {groupSearches,siteFor,searchURL,ordinaryGoods,keywordURL,planSave,equipOnlySearches} from './core.js';
 export const PROFILE_FORMAT='auction-watch-settings';
 export const THEMES=['system','light','dark'];
 export const themeValue=x=>THEMES.includes(x)?x:'system';
 function term(url){
   const normalized=searchURL(url);
   if(!normalized)return null;
-  const p=new URL(normalized),site=siteFor(normalized),key=site==='hibid'?'q':'searchText',keyword=(p.searchParams.get(key)||'').trim();
+  const p=new URL(normalized),site=siteFor(normalized),keyword=(p.searchParams.get("searchText")||"").trim();
   return keyword&&keyword.length<=120&&!keyword.includes("://")&&ordinaryGoods(keyword)?{site,keyword}:null;
 }
 const cleanName=(s,fallback)=>typeof s==='string'&&s.trim()&&ordinaryGoods(s)?s.trim().slice(0,80):fallback;
@@ -23,14 +23,14 @@ export function readProfile(raw){
   const groups=[];
   for(const g of p.groups){
     if(!g||!Array.isArray(g.searches)||g.searches.length<1||g.searches.length>2)throw Error('Invalid saved search group.');
-    const searches=g.searches.map(s=>{
-      if(!s||!['equip','hibid'].includes(s.site)||typeof s.keyword!=='string')throw Error('Invalid search.');
+    const searches=g.searches.filter(s=>s?.site!=="hibid").map(s=>{
+      if(!s||s.site!=="equip"||typeof s.keyword!=='string')throw Error('Invalid search.');
       const keyword=s.keyword.trim();
       if(!keyword||keyword.length>120||keyword.includes('://')||!ordinaryGoods(keyword))throw Error('File contains an unsupported search. Nothing was imported.');
       return {site:s.site,keyword};
     });
     if(new Set(searches.map(s=>s.site)).size!==searches.length)throw Error('Invalid search group.');
-    groups.push({name:cleanName(g.name,searches[0].keyword),searches});
+    if(searches.length)groups.push({name:cleanName(g.name,searches[0].keyword),searches});
   }
   const a=p.settings?.area;
   const theme=p.settings?.theme;
@@ -40,10 +40,10 @@ export function readProfile(raw){
   return {groups,theme:theme??null,area};
 }
 export function mergeProfile(existing,profile,uuid=()=>crypto.randomUUID()){
-  let searches=existing.slice(),added=0,skipped=0;
+  let searches=equipOnlySearches(existing),added=0,skipped=0;
   for(const group of profile.groups){
     const old=new Set(searches.map(s=>term(s.url)).filter(Boolean).map(signature));
-    const remaining=group.searches.filter(s=>!old.has(signature(s)));
+    const remaining=group.searches.filter(s=>s.site==="equip"&&!old.has(signature(s)));
     if(!remaining.length){skipped++;continue;}
     if(groupSearches(searches).length>=100){skipped++;continue;}
     const urls=remaining.map(s=>keywordURL(s.keyword,s.site));

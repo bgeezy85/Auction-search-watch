@@ -1,18 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeProfile,readProfile,mergeProfile} from '../chrome/profile.js';
-import {keywordURL} from '../chrome/core.js';
+import {keywordURL,keywordURLs,searchURL,equipOnlySearches} from '../chrome/core.js';
 import {areaFor,parseIndex} from '../chrome/geo.js';
 import {filterResults} from '../chrome/results-model.js';
 
-const source=[{id:'one',groupId:'one',name:'Woodwork',url:keywordURL('workbench','equip')},{id:'two',groupId:'one',name:'Woodwork',url:keywordURL('workbench','hibid')}];
+const source=[{id:'one',groupId:'one',name:'Woodwork',url:keywordURL('workbench','equip')},{id:'two',groupId:'one',name:'Woodwork',url:'https://hibid.com/lots?q=workbench'}];
 test('portable settings preserve group, theme and radius; imports are idempotent and paused',()=>{
  const exported=makeProfile(source,'dark',{enabled:true,zip:'64101',miles:50});
  assert.equal(exported.format,'auction-watch-settings');assert.equal(exported.groups.length,1);
  const decoded=readProfile(JSON.stringify(exported));
  assert.equal(decoded.theme,'dark');assert.equal(decoded.area.miles,50);
  let seq=0;const merged=mergeProfile([],decoded,()=>String(++seq));
- assert.equal(merged.added,1);assert.equal(merged.searches.length,2);assert.ok(merged.searches.every(x=>x.paused));
+ assert.equal(merged.added,1);assert.equal(merged.searches.length,1);assert.ok(merged.searches.every(x=>x.paused));
  assert.equal(mergeProfile(merged.searches,decoded).added,0);
 });
 test('reject invalid profile metadata; omitted settings are not replaced',()=>{
@@ -29,4 +29,15 @@ test('distance and query filtering reuse a local location index',()=>{
  assert.equal(filterResults([x],area,{query:'bench'}).rows.length,1);
  assert.equal(filterResults([x],area,{query:'chair'}).rows.length,0);
  assert.equal(area.distance(x),0);
+});
+
+test('older paired profiles retain only Equip-Bid and removed shortcuts cannot be restored',()=>{
+ const legacy={format:'auction-watch-settings',version:1,groups:[{name:'Tools',searches:[{site:'equip',keyword:'workbench'},{site:'hibid',keyword:'workbench'}]},{name:'Old',searches:[{site:'hibid',keyword:'shelf'}]}]};
+ const decoded=readProfile(legacy);assert.equal(decoded.groups.length,1);assert.deepEqual(decoded.groups[0].searches,[{site:'equip',keyword:'workbench'}]);
+ const existing={...source[0],latest:[{id:'100',title:'Workbench'}],unread:[]};
+ assert.deepEqual(equipOnlySearches([existing,source[1]]),[existing]);
+ assert.deepEqual(mergeProfile([existing,source[1]],decoded).searches,[existing]);
+ assert.equal(searchURL(source[1].url),null);
+ assert.deepEqual(keywordURLs('workbench','hibid'),[]);
+ assert.deepEqual(keywordURLs('workbench'),[keywordURL('workbench','equip')]);
 });

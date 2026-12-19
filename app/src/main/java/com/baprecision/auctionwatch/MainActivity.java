@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
     final Handler syncHandler=new Handler(Looper.getMainLooper());
     final Runnable syncTicker=new Runnable(){public void run(){SettingsSyncJob.now(MainActivity.this);syncHandler.postDelayed(this,120000);}};
     final Handler renderHandler=new Handler(Looper.getMainLooper());final Runnable renderTask=this::render;
-    android.content.SharedPreferences p; LinearLayout root,list; TextView status,total,areaSummary; Button clearAllNew,disableArea; EditText input,filter; Spinner site;
+    android.content.SharedPreferences p; LinearLayout root,list; TextView status,total,areaSummary; Button clearAllNew,disableArea; EditText input,filter; 
     Switch auto,notifications; Spinner interval; boolean binding=false;
     final int[] intervals={15,30,60,120,360};
     final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(prefs,key)->{
@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);p=Store.prefs(this);CheckJob.createChannel(this);palette.bars(this);
         LinearLayout outer=col();outer.setBackgroundColor(BG);pad(outer,16);
         if(Build.VERSION.SDK_INT>=30)outer.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16),dp(16)+n.top,dp(16),dp(12)+n.bottom);return i;});
-        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid + HiBid  ·  v1.4.2.3",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
+        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid  ·  v1.4.2.4",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
         LinearLayout nav=row();outer.addView(nav);String[] titles={"Searches","Settings","Sync"};
         for(int i=0;i<titles.length;i++){final int tab=i;Button button=button(titles[i],()->showTab(tab));tabButtons[i]=button;nav.addView(button,new LinearLayout.LayoutParams(0,dp(49),1));}
         ScrollView scroll=new ScrollView(this);homeScroll=scroll;scroll.setFillViewport(true);LinearLayout content=col();scroll.addView(content);outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(outer);
@@ -51,9 +51,8 @@ public class MainActivity extends Activity {
         left.addView(text("Saved searches",12,false));left.addView(overviewCount);right.addView(text("New nearby matches",12,false));right.addView(overviewNew);
         overview.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams rightLp=new LinearLayout.LayoutParams(0,-2,1);rightLp.leftMargin=dp(8);overview.addView(right,rightLp);
         homeStatus=text("",13,false);homeStatus.setTextColor(palette.muted);root.addView(homeStatus);
-        LinearLayout quick=row();root.addView(quick);Button allResults=button("View all results",()->matches("",true));allResults.setTextColor(android.graphics.Color.WHITE);rounded(allResults,palette.selected);quick.addView(allResults,new LinearLayout.LayoutParams(0,dp(50),1));Button hi=button("HiBid searches",this::openHiBidHelp);quick.addView(hi,new LinearLayout.LayoutParams(0,dp(50),1));
+        LinearLayout quick=row();root.addView(quick);Button allResults=button("View all results",()->matches("",true));allResults.setTextColor(android.graphics.Color.WHITE);rounded(allResults,palette.selected);quick.addView(allResults,new LinearLayout.LayoutParams(0,dp(50),1));
         LinearLayout add=panel();Button addToggle=button("＋ Add a saved search",()->{});add.addView(addToggle);LinearLayout fields=col();add.addView(fields);fields.setVisibility(View.GONE);addToggle.setOnClickListener(v->{boolean expanded=fields.getVisibility()==View.VISIBLE;fields.setVisibility(expanded?View.GONE:View.VISIBLE);addToggle.setText(expanded?"＋ Add a saved search":"− Add a saved search");});
-        site=new Spinner(this);site.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Both sites","Equip-Bid","HiBid"}));fields.addView(site);
         input=new EditText(this);input.setSingleLine(true);input.setHint("Keyword or copied search URL");fields.addView(input);fields.addView(button("Save search",this::add));
         total=text("Saved searches",17,true);root.addView(total);
         clearAllNew=button("Clear all new matches",()->new AlertDialog.Builder(this).setTitle("Clear all new-match indicators?").setMessage("Saved searches and monitoring history will be kept.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->clearAll()).show());root.addView(clearAllNew);
@@ -73,7 +72,6 @@ public class MainActivity extends Activity {
         auto.setOnCheckedChangeListener((v,val)->{p.edit().putBoolean("automatic",val).apply();if(val)CheckJob.ensure(this);else{Store.put(p,"queue",new JSONArray());if(!CheckJob.running)CheckJob.cancel(this);}scheduleRender();});
         notifications.setOnCheckedChangeListener((v,val)->{p.edit().putBoolean("notifications",val).apply();if(val)requestNotification();else getSystemService(NotificationManager.class).cancelAll();});
         interval.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> a){}public void onItemSelected(AdapterView<?> a,View v,int pos,long id){if(p.getInt("interval",30)!=intervals[pos]){p.edit().putInt("interval",intervals[pos]).apply();if(p.getBoolean("automatic",true)&&!CheckJob.running&&Store.enabledIds(Store.array(p,"searches")).length()>0)CheckJob.schedule(MainActivity.this,intervals[pos]*60000L,true);}}});
-        LinearLayout hiPanel=panel();hiPanel.addView(text("HiBid",17,true));hiPanel.addView(text("Manual search shortcuts. Automatic collection is not available.",13,false));hiPanel.addView(button("Open saved HiBid searches",this::openHiBidHelp));
         root=screens[2];
         LinearLayout automaticSync=panel();automaticSync.addView(text("Automatic sync",18,true));
         automaticSync.addView(text("Connect both devices to your personal HTTPS sync server.",14,false));
@@ -120,16 +118,15 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){if(p!=null)p.unregisterOnSharedPreferenceChangeListener(listener);renderHandler.removeCallbacks(renderTask);syncHandler.removeCallbacks(syncTicker);super.onPause();}
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     void add(){
-        List<String> urls=Store.searchUrls(input.getText().toString(),site.getSelectedItem().toString());
+        List<String> urls=Store.searchUrls(input.getText().toString(),"Equip-Bid");
         if(urls.isEmpty()){toast("Enter an ordinary-goods keyword or supported item search URL.");return;}
         JSONArray a=Store.array(p,"searches");List<String> ids;
         try{ids=Store.saveGroup(a,urls,Store.name(urls.get(0)));}catch(IllegalArgumentException e){toast(e.getMessage());return;}
         Store.put(p,"searches",a);
         if(!p.getBoolean("equipAccessHold",false))Store.put(p,"queue",Store.automaticQueue(a,Store.addQueue(Store.array(p,"queue"),ids)));
         input.setText("");CheckJob.startNow(this);render();
-        toast(urls.size()==2?"Both saved. Equip-Bid monitoring; HiBid official alerts.":Store.automaticAllowed(urls.get(0))?"Saved. A complete Equip-Bid check establishes the baseline.":"HiBid search saved. Tap Set up HiBid alerts to enable email notifications.");
+        toast("Saved. A complete Equip-Bid check establishes the baseline.");
     }
-    void openHiBidHelp(){startActivity(new Intent(this,HiBidActivity.class));}
     void open(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){toast("No browser available.");}}
     void modifyGroup(String group,String key,Object value){
         JSONArray list=Store.array(p,"searches");List<JSONObject> members=Store.members(list,group);
@@ -164,7 +161,7 @@ public class MainActivity extends Activity {
         zip.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});zip.setText(p.getString("radiusZip",""));zip.setHint("5-digit ZIP");layout.addView(zip);
         layout.addView(text("Distance in miles",14,true));
         EditText miles=new EditText(this);miles.setSingleLine(true);miles.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);miles.setText(String.valueOf(p.getInt("radiusMiles",50)));layout.addView(miles);
-        TextView hint=text("Filters Equip-Bid results and app notifications by estimated straight-line distance. Set HiBid’s location filter on its website.",13,false);layout.addView(hint);
+        TextView hint=text("Filters Equip-Bid results and app notifications by estimated straight-line distance.",13,false);layout.addView(hint);
         TextView attrib=text(GeoIndex.get(this).attribution(),11,false);layout.addView(attrib);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Search radius").setView(layout).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
         dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -222,7 +219,7 @@ public class MainActivity extends Activity {
         String f=filter.getText().toString().toLowerCase(Locale.ROOT);list.removeAllViews();
         for(Map.Entry<String,List<JSONObject>> record:groups.entrySet()){
             String id=record.getKey();List<JSONObject> members=record.getValue();String name=members.get(0).optString("name");
-            String siteLabel=members.size()>1?"Equip-Bid + HiBid":Store.site(members.get(0).optString("url"));
+            String siteLabel="Equip-Bid";
             if(!(name+" "+siteLabel).toLowerCase(Locale.ROOT).contains(f))continue;
             boolean hasEquip=members.stream().anyMatch(x->Store.automaticAllowed(x.optString("url")));boolean paused=members.stream().filter(x->Store.automaticAllowed(x.optString("url"))).allMatch(x->x.optBoolean("paused"));
             LinearLayout card=col();card.setTag(id);rounded(card,SURFACE);pad(card,12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);list.addView(card,lp);
@@ -232,11 +229,7 @@ public class MainActivity extends Activity {
             for(JSONObject x:members){
                 String url=x.optString("url"),website=Store.site(url);String meta=website+(x.optBoolean("paused")?" · Paused":"");
                 String searchId=x.optString("id");
-                if(!Store.automaticAllowed(url)){
-                    card.addView(text("HiBid · Manual search",13,false));
-                    card.addView(button("Open saved HiBid search",()->{if(Store.search(url,"")!=null)open(url);}));
-                    continue;
-                }
+                if(!Store.automaticAllowed(url))continue;
                 if(p.getBoolean("equipAccessHold",false)||x.optBoolean("accessBlocked"))meta+=" · Access denied; monitoring paused";
                 else if(searchId.equals(activeId)&&!progress.isEmpty())meta+=" · "+progress;
                 else if(x.optBoolean("paused"))meta+=" · Monitoring paused";

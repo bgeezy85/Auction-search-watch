@@ -1,11 +1,16 @@
 import {exchange,endpoint,SYNC_ALARM} from "./auto-sync.js";
-import { searchURL, safeListing, compare, INTERVALS, isMonitored, safeImage, ordinaryGoods, siteName, siteFor, enqueue, groupKey, planSave } from "./core.js";
+import { searchURL, safeListing, compare, INTERVALS, isMonitored, safeImage, ordinaryGoods, siteName, siteFor, enqueue, groupKey, planSave, equipOnlySearches } from "./core.js";
 import {DEFAULT_AREA,getIndex,areaFor,validateArea} from "./geo.js";
 import {makeProfile,readProfile,mergeProfile,themeValue} from "./profile.js";
 import {readResults, advancePage} from "./scanner.js";
 const ALARM="equipbid-check", CONTINUE="auction-queue";
-let running=false, mutation=Promise.resolve(), reviewAction=Promise.resolve();
-const read=async()=>({searches:[],interval:30,enabled:true,notifications:true,queue:[],area:DEFAULT_AREA,theme:"dark",equipBlocked:false,...await chrome.storage.local.get(["searches","interval","enabled","notifications","queue","area","equipBlocked","theme"])});
+let running=false, mutation=Promise.resolve();
+const read=async()=>{
+  const state={searches:[],interval:30,enabled:true,notifications:true,queue:[],area:DEFAULT_AREA,theme:"dark",equipBlocked:false,...await chrome.storage.local.get(["searches","interval","enabled","notifications","queue","area","equipBlocked","theme"])};
+  state.searches=equipOnlySearches(state.searches);
+  const ids=new Set(state.searches.map(s=>s.id));state.queue=state.queue.filter(q=>ids.has(q.id));
+  return state;
+};
 function update(fn){
   const task=mutation.catch(()=>{}).then(async()=>{const s=await read(); const result=await fn(s); await chrome.storage.local.set(s); return result;});
   mutation=task; return task;
@@ -189,21 +194,6 @@ chrome.notifications.onClicked.addListener(async id=>{
   if(item&&isMonitored(item.url))await chrome.tabs.create({url:item.url});
   await chrome.notifications.clear(id);
 });
-// Only invoked by an explicit click on a saved HiBid search. Reuses the designated
-// review tab, never reads the page, and never visits HiBid on a timer.
-async function openHiBidReview(id){
-  const record=(await read()).searches.find(s=>s.id===id);
-  const url=record&&searchURL(record.url);
-  if(!url||siteFor(url)!=="hibid")throw Error("Choose a saved HiBid search.");
-  const {hiBidReviewTab}=await chrome.storage.session.get("hiBidReviewTab");
-  let tab=null;
-  if(hiBidReviewTab!==undefined){
-    try{const old=await chrome.tabs.get(hiBidReviewTab);if(siteFor(old.url)==="hibid")tab=await chrome.tabs.update(old.id,{url,active:true});}catch{}
-  }
-  if(!tab)tab=await chrome.tabs.create({url,active:true});
-  await chrome.storage.session.set({hiBidReviewTab:tab.id});
-  return {ok:true};
-}
 chrome.runtime.onMessage.addListener((msg,_sender,reply)=>{
   (async()=>{
     if(msg.type==="syncConfig"){const {syncConfig,syncStatus}=await chrome.storage.local.get(["syncConfig","syncStatus"]);return {ok:true,enabled:!!syncConfig?.enabled,url:syncConfig?.url||"",status:syncStatus||"Not connected"};}
@@ -221,15 +211,6 @@ chrome.runtime.onMessage.addListener((msg,_sender,reply)=>{
       await badge();return {ok:true,...counts};
     }
     if(msg.type==="status"){const s=await read();return {ok:true,...s,searches:s.searches.map(({seen,...x})=>isMonitored(x.url)?x:{...x,latest:[],unread:[],progress:null,error:null}),running};}
-    if(msg.type==="openHiBid"){reviewAction=reviewAction.catch(()=>{}).then(()=>openHiBidReview(msg.id));return reviewAction;}
-    if(msg.type==="reviewHiBid"){
-      await update(s=>{const item=s.searches.find(x=>x.id===msg.id&&siteFor(x.url)==="hibid"&&searchURL(x.url));if(!item)throw Error("Search not found.");item.hiBidReviewedAt=msg.reviewed?Date.now():null;});
-      return {ok:true};
-    }
-    if(msg.type==="resetHiBidReviews"){
-      await update(s=>{for(const item of s.searches)if(siteFor(item.url)==="hibid"&&(!msg.groupId||groupKey(item)===msg.groupId))item.hiBidReviewedAt=null;});
-      return {ok:true};
-    }
     if(msg.type==="add"){
       const ids=await update(s=>{
         const planned=planSave(s.searches,msg.urls||[msg.url],msg.name);

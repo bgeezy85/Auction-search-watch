@@ -1,6 +1,4 @@
-- 100 saved ordinary-goods search groups; Equip-Bid monitoring and HiBid shortcuts.
-- HiBid official saved-search alert setup guide and one-tap manual links.
-- No automated requests, image downloads or result extraction from HiBid.
+- Equip-Bid only; prior Equip-Bid saved searches and history are retained.
 - Equip-Bid checks stop when website access is denied.
 - All-page permitted Equip-Bid checks; regular manual and background queue.
 - Full-screen result cards with listing photos, auction-house sections,

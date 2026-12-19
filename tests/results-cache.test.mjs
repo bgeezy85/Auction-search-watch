@@ -10,7 +10,7 @@ test('locally saved ordinary-goods results appear once across overlapping search
   const searches=[
     {id:'a',groupId:'a',url:keywordURL('workbench','equip'),latest:[bench],unread:[bench]},
     {id:'b',groupId:'b',url:keywordURL('tools','equip'),latest:[bench,drill],unread:[bench]},
-    {id:'c',groupId:'a',url:keywordURL('workbench','hibid'),latest:[drill],unread:[drill]}
+    {id:'c',groupId:'a',url:'https://hibid.com/lots?q=workbench',latest:[drill],unread:[drill]}
   ];
   const all=collectResultSets(searches);
   assert.deepEqual(all.latest.map(x=>x.id),['101','102']);

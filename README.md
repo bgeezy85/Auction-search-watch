@@ -1,6 +1,6 @@
-# Auction Search Watch — v1.4.2.1
+# Auction Search Watch — v1.4.2.4
 
-A v1.4.2-based refresh for Android and Chrome. See [README.txt](README.txt) for installation, safeguards, settings transfer, and build instructions.
+An Equip-Bid-only v1.4.2-based refresh for Android and Chrome. See [README.txt](README.txt) for installation, safeguards, settings transfer, and build instructions.
 
 - Android: `app/` (Gradle).
 - Chrome: `chrome/` (Manifest V3).

@@ -1,4 +1,4 @@
-AUCTION SEARCH WATCH v1.4.2.1 — Chrome
+AUCTION SEARCH WATCH v1.4.2.4 — Chrome
 =================================
 Chrome edition with dark/light/system appearance, improved home tabs, and optional automatic settings sync.
 
@@ -14,12 +14,12 @@ For a new installation, extract the ZIP and click Load unpacked. Choose
 the Auction_Search_Watch folder containing manifest.json.
 
 FEATURES
-- Save up to 100 search groups; choose both sites or one website. Each dual-site
-  group counts as a single saved search.
+- Save up to 100 Equip-Bid searches. Legacy removed-site shortcuts are discarded;
+  existing Equip-Bid search IDs and results are preserved.
 - Full results dashboard: click Open full results dashboard or Results on a group.
 - Large main listing photos (when available); click to enlarge.
 - Distinct auction-house sections, item counts, location, website and New badge.
-- Sort by auction house, nearest distance or item title; filter by keyword/site.
+- Sort by auction house, nearest distance or item title; filter by keyword.
 - Optional US ZIP and radius (50 mile default), stored locally. New-match notifications
   and badge counts respect the radius. Unknown and outside-radius items can be viewed
   separately. Distances are estimated straight-line distances from postal/city centers.
@@ -28,12 +28,6 @@ FEATURES
 - Equip-Bid follows its normal readable pagination, with progress and page count.
   A complete scan establishes a baseline; incomplete scans keep previous results.
   A previous three-page partial baseline is expanded silently on the first complete check.
-- HiBid one-tab manual review: open the Review HiBid searches dashboard. Click a
-  search or Open next unreviewed search; this reuses the designated HiBid tab
-  whenever it still exists and is on HiBid. Return to the dashboard and click
-  Mark reviewed after checking it yourself. Reset review marks to start a new round.
-  No email setup, page extraction, background HiBid checks or access-control bypass.
-  Existing saved HiBid search links are retained. HiBid results stay on its website.
 - Checks run while Chrome is open using one temporary inactive tab. A tab may remain
   open while scanning. Access restrictions stop automatic checks. Large searches can
   take time, and Chrome or a site change can interrupt a scan. No bypass is attempted.
@@ -45,13 +39,13 @@ FEATURES
 
 Postal data attribution: see geo/geo_attribution.txt.
 
-NEW IN 1.4.2.1
+NEW IN 1.4.2.4
 - Search overview with dedicated Searches, Settings and Sync tabs.
 - System, light or dark appearance for popup and results.
 - Responsive result cards: smaller pages, asynchronous image decoding and cached result
   models; no result-card redraw during unchanged scan progress.
 - Cross-device settings transfer: export auction-watch-settings.json from the Sync tab,
-  move the file to the other device, and import it. Android v1.4.2.1 supports this format.
+  move the file to the other device, and import it. Android v1.4.2.4 supports this format.
   Transfers ordinary-goods saved keyword searches, ZIP radius and theme only.
   Imports merge new keywords paused; results, history and credentials are never copied.
   Filters specific to each auction website are not transferred. Automatic sync is available after configuring your personal HTTPS server, using the same token on both devices. See sync-server/README.md in the source repository.

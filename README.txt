@@ -1,17 +1,10 @@
-AUCTION SEARCH WATCH 1.4.2.1 (ANDROID AND CHROME)
+AUCTION SEARCH WATCH 1.4.2.4 (ANDROID AND CHROME)
 Personal installation ID com.baprecision.auctionwatch.personal.
 Install with the retained personal signing key to preserve saved searches.
 
-HiBid: the site terms prohibit automated access, scraping and collection.
-HiBid searches are now retained as manual browser shortcuts and are NEVER put
-in the monitoring queue or scanned. Use the official HiBid saved-search email
-digest. The app includes a setup guide and user-initiated search links.
-Official terms: https://hibid.com/home/termsofuse
-Official help: https://help.hibid.com/en/articles/11696024-finding-auctions-on-hibid
-https://help.hibid.com/en/articles/15960614-managing-email-and-notification-preferences
-The app does not capture credentials, verification tokens, browser sessions,
-or email contents. HiBid location filters and email settings are managed
-directly on HiBid. HiBid's daily digest is not imported into app results.
+This edition supports Equip-Bid only. On upgrade the removed site's saved
+shortcuts are discarded, including legacy entries sent by the sync server;
+existing Equip-Bid search IDs and results stay on this device.
 
 Equip-Bid: monitor permitted public searches; explicit access denial pauses
 monitoring rather than attempting to bypass restrictions. Manual and
@@ -23,9 +16,9 @@ distance/title sorting, site location and new-match indicators.
 
 
 
-V1.4.2.1 REFRESH
+V1.4.2.4 REFRESH
 Based on the original v1.4.2 commit; the later ordinary-goods safeguards
-are retained. Android versionCode 11 preserves upgrade compatibility with
+are retained. Android versionCode 14 preserves upgrade compatibility with
 previous personal APKs when signed with the same private key.
 Dark appearance defaults to dark for new preferences; choose System or
 Light from Settings. Search entry is collapsible; existing searches and

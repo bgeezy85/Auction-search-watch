@@ -1,13 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auction Search Watch</title><link rel="stylesheet" href="popup.css"><link rel="stylesheet" href="theme.css"></head><body class="popup-page">
-<header><img src="icons/48.png" alt=""><div><h1>Auction Search Watch</h1><p id="headerStatus">Equip-Bid + HiBid</p></div></header>
+<header><img src="icons/48.png" alt=""><div><h1>Auction Search Watch</h1><p id="headerStatus">Equip-Bid</p></div></header>
 <nav class="navtabs"><button data-tab="searches" aria-selected="true">Searches</button><button data-tab="settings" aria-selected="false">Settings</button><button data-tab="sync" aria-selected="false">Sync</button></nav>
 <main>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="tab-searches" class="screen">
 <div class="overview"><div><span>Saved searches</span><strong id="overviewTotal">0</strong></div><div><span>New nearby matches</span><strong id="overviewNew">0</strong></div></div>
-<div class="quick-actions"><button id="openDashboard" class="primary">View all results</button><button id="reviewHiBid">Review HiBid</button></div>
+<div class="quick-actions"><button id="openDashboard" class="primary">View all results</button></div>
 <details class="panel" id="addSearch"><summary>Add a search</summary>
-<form id="keywordForm"><label for="keyword">Search by keyword</label><div class="inline"><select id="site" aria-label="Auction website"><option value="both" selected>Both sites</option><option value="equip">Equip-Bid</option><option value="hibid">HiBid</option></select><input id="keyword" maxlength="120" placeholder="e.g. workbench" required><button type="submit" class="primary">Add</button></div></form>
+<form id="keywordForm"><label for="keyword">Search by keyword</label><div class="inline"><input id="keyword" maxlength="120" placeholder="e.g. workbench" required><button type="submit" class="primary">Add</button></div></form>
 <button id="savePage" class="wide secondary">Save current auction search</button>
 </details>
 <div class="section-head list-head"><h2>Saved searches</h2><div class="inline"><button id="clearAllNew" type="button">Clear all new</button><span id="total" class="count"></span></div></div>
