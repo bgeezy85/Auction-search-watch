@@ -16,3 +16,6 @@
 - Full-screen results grouped by auction house, with source, new badge, item title, house, location, and estimated distance.
 - Optional US ZIP-code radius, default 50 miles; filters results and new alerts. Unlocated matches remain separately viewable.
 - Sort by auction house, distance, or title, filter by site and text.
+
+- Main listing photo in the results card when published on the same public card. Tap to enlarge.
+- Distinct full-width auction-house group headers.

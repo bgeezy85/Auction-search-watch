@@ -24,6 +24,43 @@
     }
     return "";
   }
+  // Prefer the photo inside the same listing link; never use another card's images.
+  function listingImage(anchor,hibid){
+    const card=listingCard(anchor,hibid);
+    if(!card)return "";
+    let target;
+    try{target=new URL(anchor.href).pathname.replace(/\/$/,"");}catch{return "";}
+    const sameLink=a=>{try{return new URL(a.href).pathname.replace(/\/$/,"")===target;}catch{return false;}};
+    const ignored=/(?:^|[\s/_-])(?:logo|avatar|placeholder|spacer|spinner|transparent|tracking|no[-_ ]?image|no[-_ ]?photo|default[-_ ]?image)(?:[\s/_.-]|$)/i;
+    function photoUrl(img){
+      const attrs=[img.currentSrc,img.getAttribute("data-src"),img.getAttribute("data-original"),img.getAttribute("src"),img.src];
+      const lazySet=img.getAttribute("data-srcset")||img.getAttribute("srcset");
+      if(lazySet)for(const part of lazySet.split(","))attrs.push(part.trim().split(/\s+/)[0]);
+      for(const raw of attrs){
+        if(!raw||raw.length>2048||ignored.test(raw))continue;
+        try{
+          const u=new URL(raw,document.baseURI||anchor.href);
+          if(u.protocol==="https:"&&!u.username&&!u.password&&(!u.port||u.port==="443")&&!/\.(?:svg|ico)(?:$|\?)/i.test(u.pathname))return u.href;
+        }catch{}
+      }
+      return "";
+    }
+    let chosen="",best=-1;
+    const photos=[...card.querySelectorAll("img")];
+    for(const [i,img] of photos.entries()){
+      const context=[img.getAttribute("alt"),img.getAttribute("class"),img.getAttribute("id")].filter(Boolean).join(" ");
+      if(ignored.test(context))continue;
+      const link=img.closest("a[href]");
+      if(link&&!sameLink(link))continue; // Excludes logos linked to seller or another lot.
+      const url=photoUrl(img);if(!url)continue;
+      const w=Number(img.naturalWidth||img.width||img.getAttribute("width")||0);
+      const h=Number(img.naturalHeight||img.height||img.getAttribute("height")||0);
+      if((w>0&&w<32)||(h>0&&h<32))continue;
+      const score=(link&&sameLink(link)?1000:0)+(/photo|thumbnail|image|picture/i.test(context)?50:0)+Math.min(20,Math.min(w,h)/20)-i/100;
+      if(score>best){best=score;chosen=url;}
+    }
+    return chosen;
+  }
   function auctionLocation(anchor,hibid){
     const card=listingCard(anchor,hibid);
     if(!card)return "";
@@ -66,7 +103,7 @@
       try{
         const id=new URL(a.href).pathname.match(/^\/lot\/(\d+)(?:\/|$)/)?.[1];
         const title=(a.querySelector("h2,h3,h4,h5")?.textContent||a.textContent||a.getAttribute("aria-label")||"").trim();
-        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid)});
+        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid),imageUrl:listingImage(a,hibid)});
       }catch{}
     }
   } else {
@@ -75,7 +112,7 @@
     for(const a of main.querySelectorAll("a[href*='/item/']")){
       try {
         const title=a.querySelector("h5,h4,h3")?.textContent?.trim(),id=new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
-        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid)});
+        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a,hibid),house:auctionHouse(a,hibid),imageUrl:listingImage(a,hibid)});
       }catch{}
     }
     empty=count===0;

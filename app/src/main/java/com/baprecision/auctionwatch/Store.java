@@ -102,6 +102,15 @@ final class Store {
     static boolean safeListing(String url,String name){
         String s=site(url);Uri u=Uri.parse(url);String path=u.getPath();return path!=null&&ordinary(path)&&ordinary(name)&&(s.equals("HiBid")?path.matches("/lot/\\d+(?:/[^/]+)?/?"):s.equals("Equip-Bid")&&path.matches("/item/[^/]+-\\d+/?"));
     }
+    static boolean safeImage(String raw){
+        try{
+            if(raw==null||raw.isEmpty()||raw.length()>2048)return false;
+            java.net.URI u=new java.net.URI(raw);String host=u.getHost();
+            if(!"https".equalsIgnoreCase(u.getScheme())||host==null||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))return false;
+            host=host.toLowerCase(Locale.ROOT);
+            return host.contains(".")&&!host.matches("[0-9.]+")&&!host.contains(":")&&!host.endsWith(".local")&&!host.endsWith(".localhost")&&!host.endsWith(".internal")&&!host.endsWith(".lan")&&!host.endsWith(".home");
+        }catch(Exception e){return false;}
+    }
     static String name(String url){
         Uri u=Uri.parse(url);String n=u.getQueryParameter("q");
         if(n==null)n=u.getQueryParameter("searchText");return n==null||n.isEmpty()?"Filtered items":n;
@@ -119,16 +128,24 @@ final class Store {
         JSONArray past=search.optJSONArray("seen");if(past!=null)for(int i=0;i<past.length();i++)old.add(past.optString(i));
         LinkedHashSet<String> seen=new LinkedHashSet<>();
         JSONArray fresh=new JSONArray(),unread=new JSONArray(),latest=new JSONArray();
+        Map<String,JSONObject> current=new HashMap<>(),prior=new HashMap<>();
+        JSONArray oldLatest=search.optJSONArray("latest");
+        if(oldLatest!=null)for(int i=0;i<oldLatest.length();i++){JSONObject x=oldLatest.optJSONObject(i);if(x!=null)prior.put(x.optString("id"),x);}
         for(JSONObject x:found){String id=x.optString("id");
             if(!safeListing(x.optString("url"),x.optString("title")))continue;
-            latest.put(x);
+            String photo=x.optString("imageUrl");
+            if(!safeImage(photo)){
+                JSONObject last=prior.get(id);String previous=last==null?"":last.optString("imageUrl");
+                if(safeImage(previous))field(x,"imageUrl",previous);else x.remove("imageUrl");
+            }
+            current.put(id,x);latest.put(x);
             if(seen.add(id)&&search.optBoolean("initialized")&&!old.contains(id)){
                 fresh.put(x);unread.put(x);
             }
         }
         JSONArray retained=new JSONArray();for(String id:seen)retained.put(id);int historical=0;for(String id:old){if(!seen.contains(id)&&historical<3000){retained.put(id);historical++;}}
         Set<String> ids=new HashSet<>();for(int i=0;i<unread.length();i++)ids.add(unread.optJSONObject(i).optString("id"));
-        JSONArray prev=search.optJSONArray("unread");if(prev!=null)for(int i=0;i<prev.length();i++){JSONObject x=prev.optJSONObject(i);if(x!=null&&safeListing(x.optString("url"),x.optString("title"))&&ids.add(x.optString("id")))unread.put(x);}
+        JSONArray prev=search.optJSONArray("unread");if(prev!=null)for(int i=0;i<prev.length();i++){JSONObject x=prev.optJSONObject(i);if(x!=null&&safeListing(x.optString("url"),x.optString("title"))&&ids.add(x.optString("id")))unread.put(current.getOrDefault(x.optString("id"),x));}
         field(search,"latest",latest);field(search,"seen",retained);field(search,"unread",unread);field(search,"initialized",true);return fresh;
     }
 }

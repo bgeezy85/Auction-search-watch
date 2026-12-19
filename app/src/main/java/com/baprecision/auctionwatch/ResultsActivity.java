@@ -226,7 +226,15 @@ public final class ResultsActivity extends Activity {
         public View getView(int pos,View old,android.view.ViewGroup parent){
             Row row=getItem(pos);
             if(row.hit==null){
-                TextView title=text(row.label+" · "+row.count,16,INK,true);padding(title,2,14,2,8);return title;
+                LinearLayout section=vertical();padding(section,0,20,0,10);
+                LinearLayout header=horizontal();
+                header.setBackground(background(0xff183c46,0,12));padding(header,15,14,12,14);
+                TextView title=text(row.label,19,WHITE,true);title.setLineSpacing(dp(2),1f);
+                if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+                header.addView(title,weight(0));
+                TextView count=badge(row.count+(row.count==1?" item":" items"),WHITE,0xff315b65);
+                LinearLayout.LayoutParams countParams=new LinearLayout.LayoutParams(-2,-2);countParams.leftMargin=dp(9);header.addView(count,countParams);
+                section.addView(header,new LinearLayout.LayoutParams(-1,-2));return section;
             }
             Hit h=row.hit;
             LinearLayout holder=vertical();padding(holder,0,0,0,10);
@@ -235,6 +243,7 @@ public final class ResultsActivity extends Activity {
             TextView source=badge(h.site,h.site.equals("HiBid")?0xff174a8b:0xff08645b,h.site.equals("HiBid")?0xffe5effe:0xffe1f3ef);
             chips.addView(source);
             if(h.isNew){TextView mark=badge("New",0xff8e4704,0xffffedd6);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.leftMargin=dp(8);chips.addView(mark,p);}
+            addPhoto(card,h);
             TextView title=text(h.title,19,INK,true);title.setLineSpacing(dp(2),1f);padding(title,0,11,0,11);card.addView(title);
             addDetail(card,"Auction house",h.house.isEmpty()?"Not listed":h.house);
             addDetail(card,"Location",h.location.isEmpty()?"Not listed":h.location);
@@ -245,6 +254,34 @@ public final class ResultsActivity extends Activity {
             Button view=action("View listing ↗",()->open(h));view.setTextColor(WHITE);view.setBackground(background(TEAL,0,10));
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(9);card.addView(view,p);
             return holder;
+        }
+        private void addPhoto(LinearLayout card,Hit hit){
+            String photo=hit.data.optString("imageUrl");
+            if(!Store.safeImage(photo)){
+                TextView absent=text("Photo not available",12,MUTED,false);
+                padding(absent,0,8,0,0);card.addView(absent);return;
+            }
+            FrameLayout frame=new FrameLayout(ResultsActivity.this);
+            frame.setBackground(background(0xffeef2f3,0xffdce5e7,12));frame.setClipToOutline(true);
+            LinearLayout.LayoutParams frameParams=new LinearLayout.LayoutParams(-1,dp(178));frameParams.topMargin=dp(12);
+            card.addView(frame,frameParams);
+            ImageView image=new ImageView(ResultsActivity.this);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);padding(image,6,6,6,6);
+            image.setContentDescription("Main item photo. Tap to enlarge.");
+            frame.addView(image,new FrameLayout.LayoutParams(-1,-1));
+            TextView status=text("Loading photo…",13,MUTED,false);status.setGravity(Gravity.CENTER);
+            frame.addView(status,new FrameLayout.LayoutParams(-1,-1));
+            ListingPhotos.load(photo,image,status);
+            image.setOnClickListener(v->{
+                if(!(image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable))return;
+                ImageView large=new ImageView(ResultsActivity.this);
+                large.setImageBitmap(((android.graphics.drawable.BitmapDrawable)image.getDrawable()).getBitmap());
+                large.setScaleType(ImageView.ScaleType.FIT_CENTER);large.setAdjustViewBounds(true);
+                FrameLayout panel=new FrameLayout(ResultsActivity.this);padding(panel,12,8,12,8);
+                int limit=Math.min(dp(440),getResources().getDisplayMetrics().heightPixels/2);
+                panel.addView(large,new FrameLayout.LayoutParams(-1,limit));
+                new AlertDialog.Builder(ResultsActivity.this).setTitle(hit.title).setView(panel).setPositiveButton("Close",null).show();
+            });
         }
         private void addDetail(LinearLayout card,String label,String value){
             TextView l=text(label,12,MUTED,true);padding(l,0,0,0,3);card.addView(l);

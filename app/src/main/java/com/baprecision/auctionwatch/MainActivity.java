@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xff123b42);getWindow().setNavigationBarColor(BG);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=col();root.setBackgroundColor(BG);pad(root,18);scroll.addView(root);setContentView(scroll);
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(18),dp(18)+n.top,dp(18),dp(18)+n.bottom);return i;});
-        root.addView(text("Auction Search Watch",26,true));root.addView(text("Equip-Bid + HiBid · v1.4.1",14,false));
+        root.addView(text("Auction Search Watch",26,true));root.addView(text("Equip-Bid + HiBid · v1.4.2",14,false));
         LinearLayout add=panel();add.addView(text("Add a saved search",17,true));
         site=new Spinner(this);site.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Both sites","Equip-Bid","HiBid"}));add.addView(site);
         input=new EditText(this);input.setSingleLine(true);input.setHint("Keyword or copied search URL");add.addView(input);

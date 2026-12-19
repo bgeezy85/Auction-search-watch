@@ -19,3 +19,5 @@ Use the Github workflow to compile, then sign using the private signing key
 outside GitHub. Never put the signing key or password in this repository.
 
 1.4.1: full-screen results with large cards, source and new indicators, auction-house grouping, nearest and title sorting, text and source filters. Enter a five-digit US ZIP and optional mile radius (50 by default). The radius is applied to displayed matches and notifications, not to network pagination. The full scan is retained for optional viewing outside the area or without a known location. Distances are approximate straight-line distances using offline GeoNames US postal/city centroids. No precise user location permission or geocoding calls; see asset attribution for data source and date limitations.
+
+1.4.2: Public main listing images shown in result cards, loaded privately on demand using HTTPS with size and safety checks; no photo is shown if unavailable. Prominent auction-house section headers and tap-to-enlarge photo previews. Results and filters are retained on upgrade.
