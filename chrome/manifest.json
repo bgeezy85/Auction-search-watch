@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auction Search Watch",
-  "version": "1.4.2.1",
+  "version": "1.4.2.3",
   "description": "Save everyday-goods auction searches, track Equip-Bid, and review HiBid in one tab.",
   "minimum_chrome_version": "116",
   "permissions": [

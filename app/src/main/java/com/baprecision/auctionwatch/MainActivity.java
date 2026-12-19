@@ -15,7 +15,7 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     int TEAL,INK,BG,SURFACE; ThemePalette palette;
-    final LinearLayout[] screens=new LinearLayout[3];final Button[] tabButtons=new Button[3];int activeTab=0;TextView overviewCount,overviewNew,homeStatus,syncStatus;
+    final LinearLayout[] screens=new LinearLayout[3];final Button[] tabButtons=new Button[3];int activeTab=0;ScrollView homeScroll;int returnScrollY=-1,returnCardOffset;String returnGroup="";boolean scrollRestoreQueued=false;TextView overviewCount,overviewNew,homeStatus,syncStatus;
     final Handler syncHandler=new Handler(Looper.getMainLooper());
     final Runnable syncTicker=new Runnable(){public void run(){SettingsSyncJob.now(MainActivity.this);syncHandler.postDelayed(this,120000);}};
     final Handler renderHandler=new Handler(Looper.getMainLooper());final Runnable renderTask=this::render;
@@ -39,10 +39,10 @@ public class MainActivity extends Activity {
         super.onCreate(b);p=Store.prefs(this);CheckJob.createChannel(this);palette.bars(this);
         LinearLayout outer=col();outer.setBackgroundColor(BG);pad(outer,16);
         if(Build.VERSION.SDK_INT>=30)outer.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets n=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16),dp(16)+n.top,dp(16),dp(12)+n.bottom);return i;});
-        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid + HiBid  ·  v1.4.2.2",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
+        outer.addView(text("Auction Search Watch",25,true));TextView caption=text("Equip-Bid + HiBid  ·  v1.4.2.3",13,false);caption.setTextColor(palette.muted);outer.addView(caption);
         LinearLayout nav=row();outer.addView(nav);String[] titles={"Searches","Settings","Sync"};
         for(int i=0;i<titles.length;i++){final int tab=i;Button button=button(titles[i],()->showTab(tab));tabButtons[i]=button;nav.addView(button,new LinearLayout.LayoutParams(0,dp(49),1));}
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout content=col();scroll.addView(content);outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(outer);
+        ScrollView scroll=new ScrollView(this);homeScroll=scroll;scroll.setFillViewport(true);LinearLayout content=col();scroll.addView(content);outer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(outer);
         for(int i=0;i<3;i++){screens[i]=col();content.addView(screens[i]);}
         root=screens[0];
         LinearLayout overview=row();LinearLayout.LayoutParams ov=new LinearLayout.LayoutParams(-1,-2);ov.topMargin=dp(8);ov.bottomMargin=dp(9);root.addView(overview,ov);
@@ -87,10 +87,11 @@ public class MainActivity extends Activity {
         TextView hint=text("Imports add new keyword searches paused. Existing searches, result history and notification preferences remain on this device. Website-specific filters are not transferred.",13,false);hint.setTextColor(palette.muted);sync.addView(hint);
         root=screens[0];
         if(Store.array(p,"searches").length()==0){fields.setVisibility(View.VISIBLE);addToggle.setText("− Add a saved search");}
+        if(b!=null){filter.setText(b.getString("homeFilter",""));returnScrollY=b.getInt("homeScrollY",0);returnGroup=b.getString("returnGroup","");returnCardOffset=b.getInt("returnCardOffset",0);}
         int restored=b==null?p.getInt("homeTab",0):b.getInt("homeTab",0);showTab(Math.max(0,Math.min(2,restored)));CheckJob.ensure(this);
         if(p.getBoolean("notifications",true))requestNotification();
     }
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("homeTab",activeTab);}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("homeTab",activeTab);b.putString("homeFilter",filter.getText().toString());b.putInt("homeScrollY",returnScrollY>=0?returnScrollY:homeScroll.getScrollY());b.putString("returnGroup",returnGroup);b.putInt("returnCardOffset",returnCardOffset);}
     void showTab(int index){activeTab=index;p.edit().putInt("homeTab",index).apply();for(int i=0;i<screens.length;i++){screens[i].setVisibility(i==index?View.VISIBLE:View.GONE);tabButtons[i].setTextColor(i==index?android.graphics.Color.WHITE:TEAL);rounded(tabButtons[i],i==index?palette.selected:SURFACE);}render();}
     void scheduleRender(){renderHandler.removeCallbacks(renderTask);renderHandler.postDelayed(renderTask,160);}
     void configureSync(){
@@ -175,7 +176,31 @@ public class MainActivity extends Activity {
             dialog.dismiss();render();toast("Search area saved.");
         }));dialog.show();
     }
+    private View searchCard(String group){
+        if(group==null||group.isEmpty())return null;
+        for(int i=0;i<list.getChildCount();i++){View card=list.getChildAt(i);if(group.equals(card.getTag()))return card;}
+        return null;
+    }
+    private int cardOffset(View card){
+        int[] cardPos=new int[2],viewport=new int[2];card.getLocationOnScreen(cardPos);homeScroll.getLocationOnScreen(viewport);
+        return cardPos[1]-viewport[1];
+    }
+    private void restoreHomeScroll(){
+        if(returnScrollY<0||scrollRestoreQueued||activeTab!=0)return;
+        scrollRestoreQueued=true;
+        homeScroll.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener(){
+            public void onGlobalLayout(){
+                homeScroll.getViewTreeObserver().removeOnGlobalLayoutListener(this);scrollRestoreQueued=false;
+                if(returnScrollY<0||activeTab!=0)return;
+                View card=searchCard(returnGroup);
+                int target=card==null?returnScrollY:homeScroll.getScrollY()+cardOffset(card)-returnCardOffset;
+                homeScroll.scrollTo(0,Math.max(0,target));returnScrollY=-1;returnGroup="";
+            }
+        });
+    }
     void matches(String group,boolean latest){
+        returnScrollY=homeScroll.getScrollY();returnGroup=group;
+        View card=searchCard(group);returnCardOffset=card==null?0:cardOffset(card);
         Intent i=new Intent(this,ResultsActivity.class);i.putExtra("group",group);i.putExtra("newOnly",!latest);startActivity(i);
     }
     void render(){
@@ -200,7 +225,7 @@ public class MainActivity extends Activity {
             String siteLabel=members.size()>1?"Equip-Bid + HiBid":Store.site(members.get(0).optString("url"));
             if(!(name+" "+siteLabel).toLowerCase(Locale.ROOT).contains(f))continue;
             boolean hasEquip=members.stream().anyMatch(x->Store.automaticAllowed(x.optString("url")));boolean paused=members.stream().filter(x->Store.automaticAllowed(x.optString("url"))).allMatch(x->x.optBoolean("paused"));
-            LinearLayout card=col();rounded(card,SURFACE);pad(card,12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);list.addView(card,lp);
+            LinearLayout card=col();card.setTag(id);rounded(card,SURFACE);pad(card,12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);list.addView(card,lp);
             card.addView(text(name,16,true));TextView source=text(siteLabel,12,true);source.setTextColor(palette.muted);card.addView(source);
             int count=0;
             LinearLayout opens=row();
@@ -227,6 +252,7 @@ public class MainActivity extends Activity {
             if(count>0)card.addView(button("Clear new matches",()->{modifyGroup(id,"unread",new JSONArray());toast("New-match indicator cleared.");}));
             LinearLayout actions=row();card.addView(actions);if(hasEquip)actions.addView(button(paused?"Resume":"Pause",()->modifyGroup(id,"paused",!paused)));actions.addView(button("Rename",()->rename(id,name)));actions.addView(button("Delete",()->delete(id)));
         }
+        restoreHomeScroll();
     }
 }
 

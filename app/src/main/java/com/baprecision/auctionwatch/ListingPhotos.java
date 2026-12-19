@@ -45,7 +45,7 @@ final class ListingPhotos {
         synchronized(PENDING){
             List<Target> targets=PENDING.get(url);
             if(targets==null){targets=new ArrayList<>();PENDING.put(url,targets);start=true;}
-            targets.removeIf(t->t.image.get()==null);
+            targets.removeIf(t->{ImageView target=t.image.get();return target==null||target==view||!url.equals(target.getTag());});
             targets.add(new Target(view,status));
         }
         if(!start)return;

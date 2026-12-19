@@ -1,13 +1,13 @@
-import {groupSearches,searchURL,isMonitored,safeListing,siteFor} from './core.js';
+import {groupSearches,searchURL,isMonitored,safeListing,siteFor,groupKey} from './core.js';
 import {areaFor,DEFAULT_AREA,getIndex} from './geo.js';
 import {applyTheme} from './profile.js';
-import {collectResults,filterResults} from './results-model.js';
+import {collectResultSets,prepareResults,filterPrepared} from './results-model.js';
 const $=id=>document.getElementById(id),send=msg=>chrome.runtime.sendMessage(msg);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
 const params=new URLSearchParams(location.search);
 let group=params.get('group')||'',mode=params.get('mode')==='new'?'new':'all',page=0,state=null,area=areaFor(DEFAULT_AREA,null),areaSignature=null,renderTimer,refreshSeq=0,selectedHiBid=[],initialFocus=params.get("focus")==="hibid";
 const PAGE_SIZE=24;
-let resultCache=null,filterTimer,lastDrawKey=null,filteredCache=null,dataKey="";
+let resultCache=null,filterTimer,lastDrawKey=null,filteredCache=null,dataKey=0,dataSignature=null;
 function msg(text,error=false){$('message').textContent=text;$('message').className=error?'error':'';}
 async function action(data,success){try{const r=await send(data);if(!r?.ok)throw Error(r?.error||"Extension unavailable");msg(success||'');await refresh();}catch(e){msg(e.message,true);}}
 function photo(imgUrl,title){$('largePhoto').src=imgUrl;$('largePhoto').alt=title;$('photoTitle').textContent=title;$('photoDialog').showModal();}
@@ -16,7 +16,7 @@ $('photoDialog').addEventListener('close',()=>$('largePhoto').removeAttribute('s
 function card(x){
   const c=el('article','listing');
   if(x.imageUrl){
-    const b=el('button','photo'),im=el('img');im.src=x.imageUrl;im.alt=x.title;im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';b.setAttribute('aria-label','Enlarge photo: '+x.title);
+    const b=el('button','photo'),im=el('img');im.alt=x.title;im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';im.src=x.imageUrl;b.setAttribute('aria-label','Enlarge photo: '+x.title);
     im.onerror=()=>b.replaceWith(el('div','no-photo','Photo unavailable'));b.onclick=()=>photo(x.imageUrl,x.title);b.append(im,el('span','zoom','Enlarge'));c.append(b);
   }else c.append(el('div','no-photo','Photo unavailable'));
   const body=el('div','listing-main'),chips=el('div','chips');chips.append(el('span','badge',x.site));if(x.isNew)chips.append(el('span','badge new','New'));body.append(chips,el('h3','',x.title));
@@ -33,21 +33,24 @@ function draw(){
   const groups=groupSearches(state.searches),g=groups.find(x=>x.id===group);
   $('heading').textContent=g?g.name:'Auction results';
   $('allMode').setAttribute('aria-pressed',String(mode==='all'));$('newMode').setAttribute('aria-pressed',String(mode==='new'));
-  if(!resultCache||resultCache.key!==dataKey||resultCache.group!==group)resultCache={key:dataKey,group,latest:collectResults(state.searches,group,'all'),unread:collectResults(state.searches,group,'new')};
+  if(!resultCache||resultCache.key!==dataKey||resultCache.group!==group||resultCache.area!==areaSignature){
+    const sets=collectResultSets(state.searches,group);
+    resultCache={key:dataKey,group,area:areaSignature,latest:prepareResults(sets.latest,area),unread:prepareResults(sets.unread,area)};
+  }
   const {latest,unread}=resultCache;
-  $('allMode').textContent='All results ('+latest.filter(x=>area.includes(x)).length+')';
-  $('newMode').textContent='New ('+unread.filter(x=>area.includes(x)).length+')';
-  $('clear').disabled=!unread.length;
+  $('allMode').textContent='All results ('+latest.nearby+')';
+  $('newMode').textContent='New ('+unread.nearby+')';
+  $('clear').disabled=!unread.indexed.length;
   const chosen=mode==='new'?unread:latest;
   const sort=$('sort').value,region=$('region').value;
   const filterKey=JSON.stringify([dataKey,group,areaSignature,mode,sort,region,$('site').value,$('filter').value]);
-  if(!filteredCache||filteredCache.key!==filterKey)filteredCache={key:filterKey,value:filterResults(chosen,area,{region,sort,site:$('site').value,query:$('filter').value})};
+  if(!filteredCache||filteredCache.key!==filterKey)filteredCache={key:filterKey,value:filterPrepared(chosen,{region,sort,site:$('site').value,query:$('filter').value})};
   const {rows,outside,unknown}=filteredCache.value;
   const n=rows.length,max=Math.max(1,Math.ceil(n/PAGE_SIZE));page=Math.min(page,max-1);
   $('summary').textContent=n+' '+(n===1?'match':'matches')+' shown'+(area.enabled&&region==='near'?' · '+outside+' outside · '+unknown+' unknown':'')+(state.queue.length?' · Checking '+state.queue.length+' queued searches':'');
   $('pagination').hidden=max===1;$('prev').disabled=page===0;$('next').disabled=page>=max-1;$('pageText').textContent='Page '+(page+1)+' of '+max;
   const view=$('results'),drawKey=JSON.stringify([dataKey,group,areaSignature,mode,sort,region,$('site').value,$('filter').value,page]);if(drawKey===lastDrawKey)return;lastDrawKey=drawKey;view.replaceChildren();
-  if(!n){view.append(el('div','empty',chosen.length?'No results match the selected filters.':mode==='new'?'No new matches.':'No saved results yet. Check an Equip-Bid search first.'));return;}
+  if(!n){view.append(el('div','empty',chosen.indexed.length?'No results match the selected filters.':mode==='new'?'No new matches.':'No saved results yet. Check an Equip-Bid search first.'));return;}
   const counts=new Map();for(const x of rows){const key=x.house.toLowerCase();counts.set(key,(counts.get(key)||0)+1);}
   let currentKey=Symbol(),grid;
   for(const x of rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE)){
@@ -69,7 +72,8 @@ async function refresh(){
   $('areaText').textContent=area.enabled?'Within '+area.miles+' miles of '+area.zip+(area.origin?' · '+area.origin.label:'')+' · straight-line estimates':'All locations';
   const groups=groupSearches(state.searches);const groupSelect=$('group');groupSelect.replaceChildren(new Option('All saved searches',''));for(const g of groups)groupSelect.append(new Option(g.name,g.id));
   if(group&&!groups.some(g=>g.id===group))group='';groupSelect.value=group;
-  dataKey=JSON.stringify(state.searches.filter(s=>!group||s.groupId===group||s.id===group).map(s=>[s.id,s.lastChecked,s.latest||[],s.unread||[]]));
+  const signature=JSON.stringify(state.searches.filter(s=>isMonitored(s.url)&&(!group||groupKey(s)===group)).map(s=>[s.id,groupKey(s),s.url,s.latest||[],s.unread||[]]));
+  if(signature!==dataSignature){dataSignature=signature;dataKey++;}
   selectedHiBid=state.searches.filter(s=>siteFor(s.url)==="hibid"&&searchURL(s.url)&&(!group||groupSearches([s])[0].id===group));
   const reviewed=selectedHiBid.filter(s=>s.hiBidReviewedAt).length;
   $('hibidPanel').hidden=!selectedHiBid.length&&!initialFocus;

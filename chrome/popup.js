@@ -18,8 +18,13 @@ function combinedMatches(group,key){
   const rows=[];for(let i=0;i<Math.max(0,...perSite.map(es=>es.length));i++)for(const es of perSite)if(es[i])rows.push(es[i]);
   return rows;
 }
-function openResults(groupId="",mode="all",focus=""){
-  const url=new URL(chrome.runtime.getURL("results.html"));if(groupId)url.searchParams.set("group",groupId);url.searchParams.set("mode",mode);if(focus)url.searchParams.set("focus",focus);chrome.tabs.create({url:url.href});
+async function openResults(groupId="",mode="all",focus=""){
+  if(activeScreen==="searches"){
+    const card=[...$("list").children].find(x=>x.dataset.group===groupId);
+    const position={filter:$("filter").value,scrollY:window.scrollY,group:groupId,offset:card?.getBoundingClientRect().top??0,addOpen:$("addSearch").open};
+    try{await chrome.storage.session.set({resultsReturnView:position});}catch(e){console.warn("Unable to save scroll position",e);}
+  }
+  const url=new URL(chrome.runtime.getURL("results.html"));if(groupId)url.searchParams.set("group",groupId);url.searchParams.set("mode",mode);if(focus)url.searchParams.set("focus",focus);await chrome.tabs.create({url:url.href});
 }
 async function refresh(){
   const seq=++refreshSeq;const r=await send({type:"status"});if(!r?.ok||seq!==refreshSeq)return;
@@ -42,7 +47,7 @@ async function refresh(){
   list.replaceChildren();
   if(!groups.length){list.append(el("div","empty","No saved searches yet. Add a keyword or save your current filters."));return;}
   for(const g of groups.filter(x=>(x.name+" "+x.entries.map(s=>siteName(s.url)).join(" ")).toLowerCase().includes($("filter").value.toLowerCase()))){
-    const card=el("article","search"),head=el("div","search-head"),title=el("h3","",g.name);
+    const card=el("article","search");card.dataset.group=g.id;const head=el("div","search-head"),title=el("h3","",g.name);
     const sourceLabel=g.entries.length>1?"Both sites":siteName(g.entries[0].url);
     head.append(title,el("span","site",sourceLabel));
     const newCount=combinedMatches(g,"unread").filter(({item})=>area.includes(item)).length;
@@ -94,7 +99,17 @@ $("interval").addEventListener("change",()=>action({type:"settings",interval:Num
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
   tabURL=searchURL(tab?.url);$("savePage").disabled=!tabURL;
   if(!tabURL)$("savePage").title="Open an Equip-Bid or HiBid item search page first.";
+  let position;
+  try{({resultsReturnView:position}=await chrome.storage.session.get("resultsReturnView"));}catch(e){console.warn(e);}
+  if(position){$("filter").value=position.filter||"";$("addSearch").open=!!position.addOpen;}
   await refresh();
+  if(position){
+    requestAnimationFrame(()=>{
+      const card=[...$("list").children].find(x=>x.dataset.group===position.group);
+      window.scrollTo(0,Math.max(0,card?window.scrollY+card.getBoundingClientRect().top-position.offset:position.scrollY||0));
+    });
+    chrome.storage.session.remove("resultsReturnView").catch(console.warn);
+  }
   chrome.storage.onChanged.addListener(()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>refresh().catch(console.error),180);});
 })().catch(e=>message(e.message,true));
 

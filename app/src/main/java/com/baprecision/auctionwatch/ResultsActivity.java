@@ -161,14 +161,36 @@ public final class ResultsActivity extends Activity {
     private Prepared prepared;
     private Prepared indexedData;
     private String indexedArea="";
-    private List<Hit> indexedLatest=Collections.emptyList(),indexedUnread=Collections.emptyList();
-    private List<Hit> indexed(Map<String,JSONObject> items,Prepared data,GeoIndex.Area area){
+    private static final class ResultIndex {
+        final List<Hit> hits;final int nearby,outside,unknown;
+        final Map<Integer,List<Hit>> sorted=new HashMap<>();
+        ResultIndex(List<Hit> hits,GeoIndex.Area area){
+            this.hits=hits;int n=0,o=0,u=0;
+            for(Hit h:hits){
+                if(scope(h,area,0))n++;
+                if(area.enabled){if(!Double.isFinite(h.distance))u++;else if(h.distance>area.miles)o++;}
+            }
+            nearby=n;outside=o;unknown=u;
+        }
+        List<Hit> ordered(int choice){
+            List<Hit> cached=sorted.get(choice);if(cached!=null)return cached;
+            ArrayList<Hit> order=new ArrayList<>(hits);
+            Comparator<Hit> byTitle=Comparator.comparing(h->h.title,String.CASE_INSENSITIVE_ORDER);
+            Comparator<Hit> byDistance=Comparator.comparingDouble(h->Double.isFinite(h.distance)?h.distance:Double.POSITIVE_INFINITY);
+            Comparator<Hit> byHouse=Comparator.comparing((Hit h)->h.house.isEmpty()).thenComparing(Hit::houseKey);
+            if(choice==0)order.sort(byHouse.thenComparing(byDistance).thenComparing(byTitle));
+            else if(choice==1)order.sort(byDistance.thenComparing(byTitle));else order.sort(byTitle);
+            sorted.put(choice,order);return order;
+        }
+    }
+    private ResultIndex indexedLatest,indexedUnread;
+    private ResultIndex indexed(Map<String,JSONObject> items,Prepared data,GeoIndex.Area area){
         List<Hit> result=new ArrayList<>(items.size());
         for(JSONObject x:items.values()){
             if(Thread.currentThread().isInterrupted())return null;
             result.add(new Hit(x,data.unread.containsKey(key(x)),area));
         }
-        return result;
+        return new ResultIndex(result,area);
     }
     private final java.util.concurrent.ExecutorService resultWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final android.os.Handler ui=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -193,34 +215,26 @@ public final class ResultsActivity extends Activity {
                 }
                 String areaKey=selectedArea.zip+"|"+selectedArea.miles+"|"+selectedArea.enabled;
                 if(indexedData!=data||!indexedArea.equals(areaKey)){
-                    List<Hit> latest=indexed(data.latest,data,selectedArea),unread=indexed(data.unread,data,selectedArea);
+                    ResultIndex latest=indexed(data.latest,data,selectedArea),unread=indexed(data.unread,data,selectedArea);
                     if(latest==null||unread==null||Thread.currentThread().isInterrupted())return;
                     indexedLatest=latest;indexedUnread=unread;indexedData=data;indexedArea=areaKey;
                 }
-                int nearbyNew=0,nearbyTotal=0;
-                for(Hit h:indexedUnread)if(scope(h,selectedArea,0))nearbyNew++;
-                for(Hit h:indexedLatest)if(scope(h,selectedArea,0))nearbyTotal++;
-                List<Hit> chosen=onlyNew?indexedUnread:indexedLatest;
-                ArrayList<Hit> visible=new ArrayList<>();int unknown=0,outside=0;
-                for(Hit h:chosen){
+                int nearbyNew=indexedUnread.nearby,nearbyTotal=indexedLatest.nearby;
+                ResultIndex chosen=onlyNew?indexedUnread:indexedLatest;
+                ArrayList<Hit> visible=new ArrayList<>();int unknown=chosen.unknown,outside=chosen.outside;
+                for(Hit h:chosen.ordered(sortChoice)){
                     if(Thread.currentThread().isInterrupted())return;
-                    if(selectedArea.enabled){if(!Double.isFinite(h.distance))unknown++;else if(h.distance>selectedArea.miles)outside++;}
                     if(!scope(h,selectedArea,region))continue;
                     if(!query.isEmpty()&&!h.searchText.contains(query))continue;
                     visible.add(h);
                 }
-                Comparator<Hit> byTitle=Comparator.comparing(h->h.title,String.CASE_INSENSITIVE_ORDER);
-                Comparator<Hit> byDistance=Comparator.comparingDouble(h->Double.isFinite(h.distance)?h.distance:Double.POSITIVE_INFINITY);
-                Comparator<Hit> byHouse=Comparator.comparing((Hit h)->h.house.isEmpty()).thenComparing(Hit::houseKey);
-                if(sortChoice==0)visible.sort(byHouse.thenComparing(byDistance).thenComparing(byTitle));
-                else if(sortChoice==1)visible.sort(byDistance.thenComparing(byTitle));else visible.sort(byTitle);
                 ArrayList<Row> next=new ArrayList<>();
                 if(sortChoice==0){int at=0;while(at<visible.size()){Hit first=visible.get(at);int end=at+1;while(end<visible.size()&&first.houseKey().equals(visible.get(end).houseKey()))end++;next.add(new Row(first.houseLabel(),end-at));for(int j=at;j<end;j++)next.add(new Row(visible.get(j)));at=end;}}
                 else for(Hit h:visible)next.add(new Row(h));
                 String suffix=selectedArea.enabled&&region==0?" · "+outside+" outside · "+unknown+" unknown":"";
                 String title=data.heading,summaryText=visible.size()+" shown"+suffix;
                 boolean hasUnread=!data.unread.isEmpty();int allCount=nearbyTotal,newCount=nearbyNew;
-                String emptyMessage=data.members.isEmpty()?"No saved searches.":!query.isEmpty()?"No matches for this filter.":chosen.isEmpty()?(onlyNew?"No new matches.":"No results saved yet."):"No matching results for selected filters.";
+                String emptyMessage=data.members.isEmpty()?"No saved searches.":!query.isEmpty()?"No matches for this filter.":chosen.hits.isEmpty()?(onlyNew?"No new matches.":"No results saved yet."):"No matching results for selected filters.";
                 ui.post(()->{if(token!=generation||isFinishing()||isDestroyed())return;
                     heading.setText(title);summary.setText(summaryText);all.setText("All ("+allCount+")");newMatches.setText("New ("+newCount+")");
                     styledMode(all,!onlyNew);styledMode(newMatches,onlyNew);clear.setEnabled(hasUnread);clear.setAlpha(hasUnread?1f:.55f);
@@ -290,7 +304,7 @@ public final class ResultsActivity extends Activity {
                 house.setText(h.house.isEmpty()?"Not listed":h.house);location.setText(h.location.isEmpty()?"Not listed":h.location);
                 distance.setVisibility(area.origin!=null?View.VISIBLE:View.GONE);distance.setText(Double.isFinite(h.distance)?String.format(Locale.US,"%.0f mi away (est.)",h.distance):"Distance unavailable");distance.setTextColor(Double.isFinite(h.distance)&&area.enabled&&h.distance<=area.miles?TEAL:MUTED);
                 String photo=h.data.optString("imageUrl");boolean available=Store.safeImage(photo);
-                photoFrame.getLayoutParams().height=dp(available?178:58);photoFrame.requestLayout();
+                int photoHeight=dp(available?178:58);if(photoFrame.getLayoutParams().height!=photoHeight){photoFrame.getLayoutParams().height=photoHeight;photoFrame.requestLayout();}
                 if(!available){image.setTag("");image.setImageDrawable(null);photoStatus.setVisibility(View.VISIBLE);photoStatus.setText("Photo not available");return;}
                 if(photo.equals(image.getTag())&&image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)return;
                 image.setImageDrawable(null);photoStatus.setVisibility(View.VISIBLE);photoStatus.setText("Loading photo…");ListingPhotos.load(photo,image,photoStatus);
