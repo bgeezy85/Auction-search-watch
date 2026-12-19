@@ -24,8 +24,8 @@ function photoTile(url,title,label,missing){
   return slot;
 }
 function card(x){
-  const c=el('article','listing'),pair=el('div','photo-pair');
-  pair.append(photoTile(x.imageUrl,x.title,'Main photo','Photo unavailable'),photoTile(x.lastAlbumImageUrl,x.title,'Last album photo','Not shown in search'));c.append(pair);
+  const c=el('article','listing');
+  c.append(photoTile(x.imageUrl,x.title,'Main photo','Photo unavailable'));
   const body=el('div','listing-main'),chips=el('div','chips');chips.append(el('span','badge',x.site));if(x.isNew)chips.append(el('span','badge new','New'));body.append(chips,el('h3','',x.title));
   const info=el('div','info');
   const bid=el('div','bid-value',x.currentBidCents===null?'Price unavailable':'Current bid: '+bidText(x.currentBidCents));

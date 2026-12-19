@@ -51,11 +51,11 @@ jobs:
       - name: Prepare signing inputs
         run: |
           mkdir -p deliverables
-          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2.7-unsigned.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk deliverables/Auction_Search_Watch_v1.4.2.8-unsigned.apk
           cp "$ANDROID_HOME/build-tools/34.0.0/lib/apksigner.jar" deliverables/apksigner.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_v1.4.2.7-signing-inputs
+          name: Auction_Search_Watch_v1.4.2.8-signing-inputs
           path: deliverables/
           if-no-files-found: error
 
@@ -75,10 +75,10 @@ jobs:
           mkdir -p chrome/geo deliverables
           cp app/src/main/assets/geo_index.tsv app/src/main/assets/geo_attribution.txt chrome/geo/
           cp -r chrome Auction_Search_Watch
-          zip -q -r deliverables/Auction_Search_Watch_Chrome_v1.4.2.6.zip Auction_Search_Watch
+          zip -q -r deliverables/Auction_Search_Watch_Chrome_v1.4.2.8.zip Auction_Search_Watch
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_Chrome_v1.4.2.6
-          path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.6.zip
+          name: Auction_Search_Watch_Chrome_v1.4.2.8
+          path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.8.zip
           if-no-files-found: error
 

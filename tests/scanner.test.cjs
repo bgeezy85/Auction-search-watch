@@ -49,11 +49,11 @@ test('explicit current bid is stored with its observation time; other amounts ar
   const multiple=scan({items:[[12,'Wood table','Current bid $25.00\nCurrent bid $30.00']]});
   assert.equal(multiple.items[0].currentBidCents,null);
 });
-test('only an explicitly identified final album photo from the matching card is supplied',()=>{
+test('only the main listing photo is supplied even if album images exist',()=>{
   const images=[{src:'https://images.example.com/table-main.jpg',owner:'lot',alt:'Main photo'},
   {src:'https://images.example.com/table-detail.jpg',owner:'lot',alt:'Photo 2 of 4'},
   {src:'https://images.example.com/table-final.jpg',owner:'lot',alt:'Photo 4 of 4'},
   {src:'https://images.example.com/another-final.jpg',owner:'other',alt:'Photo 4 of 4'}];
-  const r=scan({images});assert.equal(r.items[0].imageUrl,images[0].src);assert.equal(r.items[0].lastAlbumImageUrl,images[2].src);
-  const unlabeled=scan({images:images.slice(0,2)});assert.equal(unlabeled.items[0].lastAlbumImageUrl,'');
+  const r=scan({images});assert.equal(r.items[0].imageUrl,images[0].src);assert.equal(Object.hasOwn(r.items[0],"lastAlbumImageUrl"),false);
+  const unlabeled=scan({images:images.slice(0,2)});assert.equal(Object.hasOwn(unlabeled.items[0],"lastAlbumImageUrl"),false);
 });

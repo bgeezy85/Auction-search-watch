@@ -7,7 +7,7 @@ export function collectResultSets(searches,group=""){
     for(const x of s.latest||[])if(allowedListing(x))latest.set(key(x),x);
     for(const x of s.unread||[])if(allowedListing(x))unread.set(key(x),x);
   }
-  const normalize=items=>[...items.values()].map(x=>({...x,imageUrl:safeImage(x.imageUrl),...safeListingExtras(x),isNew:unread.has(key(x)),site:siteName(x.url),house:String(x.house||"").trim(),location:String(x.location||"").trim()}));
+  const normalize=items=>[...items.values()].map(({lastAlbumImageUrl:unused,...x})=>({...x,imageUrl:safeImage(x.imageUrl),...safeListingExtras(x),isNew:unread.has(key(x)),site:siteName(x.url),house:String(x.house||"").trim(),location:String(x.location||"").trim()}));
   return {latest:normalize(latest),unread:normalize(unread)};
 }
 export function collectResults(searches,group="",mode="all"){

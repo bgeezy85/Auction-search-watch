@@ -22,15 +22,9 @@ final class ListingExtras {
         if(!Double.isFinite(cents)||cents!=Math.rint(cents)||cents<0||cents>999999999||!Double.isFinite(checked)||checked!=Math.rint(checked)||checked<1577836800000L||checked>System.currentTimeMillis()+60000)return -1;
         return (long)cents;
     }
-    static String lastPhoto(JSONObject item){
-        if(!ordinaryDetail(item))return "";
-        String url=item.optString("lastAlbumImageUrl");
-        return Store.safeImage(url)&&!excluded(url)&&!url.equals(item.optString("imageUrl"))?url:"";
-    }
     static void sanitize(JSONObject item){
         if(bidCents(item)<0){item.remove("currentBidCents");item.remove("bidCheckedAt");}
-        String album=lastPhoto(item);
-        if(album.isEmpty())item.remove("lastAlbumImageUrl");else Store.field(item,"lastAlbumImageUrl",album);
+        item.remove("lastAlbumImageUrl");
     }
     static String formatBid(long cents){
         return cents<0?"Price unavailable":String.format(Locale.US,"Current bid: $%,d.%02d",cents/100,cents%100);

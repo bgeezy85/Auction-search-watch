@@ -1,4 +1,4 @@
-import {ordinaryGoods,allowedListing,safeImage} from "./core.js";
+import {ordinaryGoods,allowedListing} from "./core.js";
 // Metadata is limited to clearly ordinary goods and never triggers page reads.
 function ordinaryDetail(title){
   const t=String(title||"").toLowerCase().replace(/[-_+]/g," ");
@@ -6,11 +6,10 @@ function ordinaryDetail(title){
     && !/\b(?:tactical|assorted|mixed lot|mystery)\b/i.test(t);
 }
 export function safeListingExtras(item,now=Date.now()){
-  const none={currentBidCents:null,bidCheckedAt:null,lastAlbumImageUrl:""};
+  const none={currentBidCents:null,bidCheckedAt:null};
   if(!allowedListing(item)||!ordinaryDetail(item.title))return none;
   const amount=item.currentBidCents,checked=item.bidCheckedAt;
   const valid=Number.isSafeInteger(amount)&&amount>=0&&amount<=999999999&&Number.isSafeInteger(checked)&&checked>=1577836800000&&checked<=now+60000;
-  const album=safeImage(item.lastAlbumImageUrl),main=safeImage(item.imageUrl);
-  return {currentBidCents:valid?amount:null,bidCheckedAt:valid?checked:null,lastAlbumImageUrl:album&&album!==main?album:""};
+  return {currentBidCents:valid?amount:null,bidCheckedAt:valid?checked:null};
 }
 export function bidText(amount){return amount===null||amount===undefined?"Price unavailable":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(amount/100);}

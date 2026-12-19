@@ -282,8 +282,8 @@ public final class ResultsActivity extends Activity {
         }
         private class CardViews {
             final LinearLayout holder=vertical(),card=vertical();
-            final TextView title,source,mark,house,location,distance,photoStatus,lastPhotoStatus,bid,bidTime;
-            final ImageView image=new ImageView(ResultsActivity.this),lastImage=new ImageView(ResultsActivity.this);final FrameLayout photoFrame=new FrameLayout(ResultsActivity.this),lastPhotoFrame=new FrameLayout(ResultsActivity.this);
+            final TextView title,source,mark,house,location,distance,photoStatus,bid,bidTime;
+            final ImageView image=new ImageView(ResultsActivity.this);final FrameLayout photoFrame=new FrameLayout(ResultsActivity.this);
             Hit current;
             CardViews(){
                 padding(holder,0,0,0,10);card.setBackground(background(SURFACE,LINE,14));padding(card,15,14,15,12);holder.addView(card,new LinearLayout.LayoutParams(-1,-2));holder.setTag(this);
@@ -292,7 +292,6 @@ public final class ResultsActivity extends Activity {
                 LinearLayout photoRow=horizontal();photoRow.setGravity(Gravity.TOP);
                 LinearLayout.LayoutParams photos=new LinearLayout.LayoutParams(-1,-2);photos.topMargin=dp(12);card.addView(photoRow,photos);
                 photoStatus=photoSlot(photoRow,photoFrame,image,"Main photo");
-                lastPhotoStatus=photoSlot(photoRow,lastPhotoFrame,lastImage,"Last album photo");
                 title=text("",19,INK,true);title.setLineSpacing(dp(2),1f);padding(title,0,11,0,11);card.addView(title);
                 bid=text("",17,TEAL,true);card.addView(bid);bidTime=text("",12,MUTED,false);padding(bidTime,0,2,0,9);card.addView(bidTime);
                 house=detail("Auction house");location=detail("Location");
@@ -321,7 +320,6 @@ public final class ResultsActivity extends Activity {
                 bid.setText(ListingExtras.formatBid(cents));bidTime.setVisibility(cents>=0?View.VISIBLE:View.GONE);
                 if(cents>=0)bidTime.setText("Price checked "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new Date(h.data.optLong("bidCheckedAt"))));
                 bindPhoto(h.data.optString("imageUrl"),image,photoStatus,"Photo unavailable");
-                bindPhoto(ListingExtras.lastPhoto(h.data),lastImage,lastPhotoStatus,"Not shown in search");
             }
         }
         public View getView(int pos,View old,android.view.ViewGroup parent){
