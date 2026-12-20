@@ -144,7 +144,7 @@ export async function readResults(priorIds = [], maxWait = 18000) {
         /^(?:chairs?|desks?|sofas?|furniture|storage bins?|lego)$/.test(term);
     } catch {}
     const next = document.querySelector(householdPagination
-      ? 'nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]'
+      ? 'nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"],main a[role="button"][aria-label="Next page"]'
       : 'nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
     const ready = count !== null && ((count===0 && !items.length) || (count>0 && items.length>0));
     if (ready && (!old || signature !== old)) {
@@ -156,7 +156,17 @@ export async function readResults(priorIds = [], maxWait = 18000) {
   return {error:"Results did not finish loading or the site layout changed. Try opening the search manually."};
 }
 export function advancePage() {
-  const next=document.querySelector('nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
+  let householdPagination=false;
+  try {
+    const params=new URL(location.href).searchParams;
+    const allowedKeys=new Set(["searchText","sorting","page","pageNumber","pagenumber","pageNum","pn"]);
+    const term=String(params.get("searchText")||"").trim().toLowerCase();
+    householdPagination=params.getAll("searchText").length===1&&[...params.keys()].every(k=>allowedKeys.has(k))&&
+      /^(?:chairs?|desks?|sofas?|furniture|storage bins?|lego)$/.test(term);
+  } catch {}
+  const next=document.querySelector(householdPagination
+    ? 'nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"],main a[role="button"][aria-label="Next page"]'
+    : 'nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
   if (!next || next.disabled || next.getAttribute("aria-disabled")==="true") return false;
   next.click(); return true;
 }
