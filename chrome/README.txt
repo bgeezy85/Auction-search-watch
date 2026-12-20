@@ -31,10 +31,10 @@ FEATURES
 - Checks run while Chrome is open using one temporary inactive tab. A tab may remain
   open while scanning. Access restrictions stop automatic checks. Large searches can
   take time, and Chrome or a site change can interrupt a scan. No bypass is attempted.
-- Ordinary-goods only. Regulated weapons and ammunition are excluded. No automated
+- All keyword topics are monitored, including firearms and ammunition. No automated
   bids, purchases, credential collection or external tracking.
 - Website changes or missing listing information can prevent photos, locations, or scans.
-- Tested with local synthetic ordinary-goods records. Live auction-site access and
+- Tested with local synthetic records. Live auction-site access and
   continuous monitoring depend on your installed browser and the sites.
 
 Postal data attribution: see geo/geo_attribution.txt.
@@ -46,6 +46,6 @@ NEW IN 1.4.2.4
   models; no result-card redraw during unchanged scan progress.
 - Cross-device settings transfer: export auction-watch-settings.json from the Sync tab,
   move the file to the other device, and import it. Android v1.4.2.4 supports this format.
-  Transfers ordinary-goods saved keyword searches, ZIP radius and theme only.
+  Transfers saved keyword searches, ZIP radius and theme only.
   Imports merge new keywords paused; results, history and credentials are never copied.
   Filters specific to each auction website are not transferred. Automatic sync is available after configuring your personal HTTPS server, using the same token on both devices. See sync-server/README.md in the source repository.

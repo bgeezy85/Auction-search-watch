@@ -21,10 +21,10 @@ final class SyncProfile {
         String site=Store.site(raw);if(site.isEmpty())return null;
         String k=Uri.parse(raw).getQueryParameter("searchText");
         if(k==null)return null;k=k.trim();
-        if(k.isEmpty()||k.length()>120||k.contains("://")||!Store.ordinary(k))return null;
+        if(k.isEmpty()||k.length()>120||k.contains("://"))return null;
         return new Entry("equip",k);
     }
-    static String name(String n,String fallback){n=n.trim();return n.isEmpty()||!Store.ordinary(n)?fallback:n.substring(0,Math.min(80,n.length()));}
+    static String name(String n,String fallback){n=n.trim();return n.isEmpty()?fallback:n.substring(0,Math.min(80,n.length()));}
     static JSONObject exportProfile(Context c){
         SharedPreferences p=Store.prefs(c);JSONArray groups=new JSONArray();
         for(List<JSONObject> records:Store.groups(Store.array(p,"searches")).values()){
@@ -60,7 +60,7 @@ final class SyncProfile {
             for(int j=0;j<entries.length();j++){
                 JSONObject r=entries.optJSONObject(j);String site=r==null?"":r.optString("site"),keyword=r==null?"":r.optString("keyword").trim();
                 if(site.equals("hibid"))continue; // Legacy server/profile records are ignored.
-                if(!site.equals("equip")||!seen.add(site)||keyword.isEmpty()||keyword.length()>120||keyword.contains("://")||!Store.ordinary(keyword))throw new IOException("File contains an unsupported search. Nothing was imported.");
+                if(!site.equals("equip")||!seen.add(site)||keyword.isEmpty()||keyword.length()>120||keyword.contains("://"))throw new IOException("File contains an unsupported search. Nothing was imported.");
                 g.searches.add(new Entry(site,keyword));
             }
             if(!g.searches.isEmpty()){g.name=name(raw.optString("name"),g.searches.get(0).keyword);profile.groups.add(g);}

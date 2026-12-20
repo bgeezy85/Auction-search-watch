@@ -1,4 +1,4 @@
-import {searchURL,keywordURLs,searchName,safeListing,siteName,ordinaryGoods,groupSearches,isMonitored} from "./core.js";
+import {searchURL,keywordURLs,searchName,safeListing,siteName,groupSearches,isMonitored} from "./core.js";
 import {reviewCandidates} from "./monitoring-review.js";
 import {applyTheme,themeValue} from "./profile.js";
 import {DEFAULT_AREA,areaFor,getIndex} from "./geo.js";
@@ -14,7 +14,7 @@ async function action(msg,success){
 }
 const btn=(title,callback,cls="")=>{const b=el("button",cls,title);b.type="button";b.addEventListener("click",callback);return b;};
 function combinedMatches(group,key){
-  const perSite=group.entries.map(s=>(s[key]||[]).map(item=>({item,source:s.url}))).map(items=>items.filter(({item,source})=>ordinaryGoods(item.title)&&safeListing(item.url,source)));
+  const perSite=group.entries.map(s=>(s[key]||[]).map(item=>({item,source:s.url}))).map(items=>items.filter(({item,source})=>safeListing(item.url,source)));
   if(key==="unread")return perSite.flat().sort((a,b)=>(b.item.discoveredAt||0)-(a.item.discoveredAt||0));
   const rows=[];for(let i=0;i<Math.max(0,...perSite.map(es=>es.length));i++)for(const es of perSite)if(es[i])rows.push(es[i]);
   return rows;
@@ -117,7 +117,7 @@ $("savePage").addEventListener("click",async()=>{if(tabURL)await add([tabURL],se
 $("keywordForm").addEventListener("submit",async e=>{
   e.preventDefault();const k=$("keyword").value.trim();if(!k)return;
   const urls=keywordURLs(k,"equip");
-  if(!urls.length){message("Enter a supported ordinary-goods keyword.",true);return;}
+  if(!urls.length){message("Enter a supported keyword.",true);return;}
   if(await add(urls,k))$("keyword").value="";
 });
 $("clearAllNew").addEventListener("click",()=>{if(confirm("Mark all new matches as read? Saved searches and monitoring history will be kept."))action({type:"clearAll"},"All new-match indicators cleared.");});

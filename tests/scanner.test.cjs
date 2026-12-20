@@ -58,7 +58,7 @@ test('only the main listing photo is supplied even if album images exist',()=>{
   const unlabeled=scan({images:images.slice(0,2)});assert.equal(Object.hasOwn(unlabeled.items[0],"lastAlbumImageUrl"),false);
 });
 
-test('current bid displayed beside bid count in ordinary-goods search card',()=>{
+test('current bid displayed beside bid count in any search card',()=>{
   const title='Klutz LEGO Gadgets STEM Science Activity Kit 58 Pieces';
   const r=scan({items:[[12,title,'Closes Dec 20 at 9:18 PM CST\n'+title+'\n$1\n1 bids\nOpen Box\nBid: $2']]});
   assert.equal(r.items[0].currentBidCents,100);

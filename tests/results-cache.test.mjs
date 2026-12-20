@@ -4,7 +4,7 @@ import {collectResultSets,prepareResults,filterPrepared,filterResults} from '../
 import {keywordURL} from '../chrome/core.js';
 
 const item=(id,title,house,location)=>({id,url:'https://www.equip-bid.com/item/example-'+id,title,house,location});
-test('locally saved ordinary-goods results appear once across overlapping searches',()=>{
+test('locally saved results appear once across overlapping searches',()=>{
   const bench=item('101','Workbench','A Auction','Near');
   const drill=item('102','Cordless drill','B Auction','Far');
   const searches=[

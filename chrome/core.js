@@ -11,11 +11,10 @@ export function siteFor(raw) {
   return null;
 }
 export function siteName(raw){return "Equip-Bid";}
-export const ordinaryGoods = text => !/\b(firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|tactical knives|switchblades?|brass knuckles|firearm parts|gun parts|gun accessories|cartridges?|shells?|receivers?|magazines?|pistol grips?|ar 15|ak 47|glock|9mm|300 blk|\.223|\.308|\.45 acp|\d+ gauge)\b/i.test(String(text).replace(/[-_+]/g," "));
 export function searchURL(raw) {
   try {
     const u=new URL(raw),site=siteFor(raw);
-    if(!site||!ordinaryGoods(decodeURIComponent(u.pathname)+" "+[...u.searchParams.values()].join(" ")))return null;
+    if(!site)return null;
     if(site==="equip"&&!/^\/item\/?$/.test(u.pathname))return null;
     if(site==="equip")u.pathname="/item";
     u.hash="";
@@ -34,40 +33,20 @@ export function searchName(url){const u=new URL(url);return u.searchParams.get("
 export function safeListing(raw,base) {
   try {
     const u=new URL(raw,base),site=siteFor(u.href);
-    if(!site||!ordinaryGoods(decodeURIComponent(u.pathname)))return null;
+    if(!site)return null;
     const id=u.pathname.match(/^\/item\/[^/]+-(\d+)\/?$/);
     if(!id)return null;u.search="";u.hash="";return {id:id[1],url:u.href};
   }catch{return null;}
 }
 export function safeImage(raw) {
-  try {const u=new URL(raw);return !(u.hostname==="hibid.com"||u.hostname.endsWith(".hibid.com"))&&raw.length<=2048&&u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!/\.(?:svg|ico)$/i.test(u.pathname)&&ordinaryGoods(decodeURIComponent(u.pathname))?u.href:"";}catch{return "";}
+  try {const u=new URL(raw);return !(u.hostname==="hibid.com"||u.hostname.endsWith(".hibid.com"))&&raw.length<=2048&&u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!/\.(?:svg|ico)$/i.test(u.pathname)?u.href:"";}catch{return "";}
 }
 export function allowedListing(item) {
-  return !!item && ordinaryGoods(item.title) && !!safeListing(item.url,item.url);
-}
-// A broad thermal keyword is limited to clearly identifiable everyday products.
-export const THERMAL_HOUSEHOLD_POLICY=Object.freeze({
-  positive:String.raw`\b(?:blankets?|throws?|quilts?|comforters?|curtains?|drapes?|window shades?|blinds?|laminators?|laminating(?: sheets?| pouches?| film)?|label printers?|receipt printers?|thermal printers?|label rolls?|receipt rolls?|printer paper|thermal paper|shipping labels?|label paper|tumblers?|mugs?|cups?|water bottles?|flasks?|food containers?|cookware|cook(?:ing)? pots?|casseroles?|saucepans?|frying pans?|lunch bags?|food delivery bags?|insulated bags?|cooler bags?|coolers?|underwear|baselayers?|base layers?|leggings|shirts?|sweaters?|jackets?|coats?|pants|socks|gloves?|mittens?|beanies?|hats?|scarves|thermal wear|wall insulation|attic insulation|window insulation|insulating film|weather stripping|foam boards?|heat transfer paper|thermal paste|thermal pads?|hair brushes?|heat protectant)\b`,
-  excluded:String.raw`\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|military|hunting|shooting|optics?|scopes?|sights?|imagers?|imaging|infrared cameras?|cameras?|night vision|monoculars?|binoculars?|rangefinders?|targeting|target acquisition|receivers?|magazines?|cartridges?|glock|ar 15|ak 47|9mm|300 blk|assorted|mixed lot|mystery|unidentified)\b`
-});
-export function isThermalSearch(raw){
-  try{const p=new URL(raw).searchParams;return [...p.getAll("searchText"),...p.getAll("q")].some(v=>v.trim().toLowerCase()==="thermal");}catch{return false;}
-}
-export function thermalHouseholdListing(item){
-  if(!allowedListing(item))return false;
-  const clean=s=>String(s||"").replace(/[-_+]/g," ");
-  let pathname;
-  try{pathname=decodeURIComponent(new URL(item.url).pathname);}catch{return false;}
-  const title=clean(item.title);
-  return /\bthermal\b/i.test(title)&&new RegExp(THERMAL_HOUSEHOLD_POLICY.positive,"i").test(title)&&
-    !new RegExp(THERMAL_HOUSEHOLD_POLICY.excluded,"i").test(title+" "+clean(pathname));
-}
-export function searchListingAllowed(item,url){
-  return allowedListing(item)&&(!isThermalSearch(url)||thermalHouseholdListing(item));
+  return !!item && !!safeListing(item.url,item.url);
 }
 export function compare(previous,found,now=Date.now()){
   const old=new Set(previous.seen||[]);
-  const eligible=item=>searchListingAllowed(item,previous.url);
+  const eligible=item=>allowedListing(item);
   const prior=new Map((previous.latest||[]).filter(eligible).map(item=>[item.id,item]));
   const unique=[...new Map(found.filter(eligible).map(item=>[item.id,{...item,imageUrl:safeImage(item.imageUrl)||safeImage(prior.get(item.id)?.imageUrl)}])).values()];
   const fresh=previous.initialized?unique.filter(item=>!old.has(item.id)):[];
@@ -85,11 +64,7 @@ export function enqueue(queue,ids,manual=false){
 // Retain existing group IDs so upgrades preserve saved Equip-Bid history.
 // Existing records without a groupId retain their identity and history.
 export const groupKey = s => s.groupId || s.id;
-export const equipOnlySearches = searches => searches.filter(s=>s&&siteFor(s.url)==="equip").map(s=>{
-  if(!isThermalSearch(s.url))return s;
-  const latest=(s.latest||[]).filter(thermalHouseholdListing),unread=(s.unread||[]).filter(thermalHouseholdListing);
-  return {...s,latest,unread,lastCount:latest.length};
-});
+export const equipOnlySearches = searches => searches.filter(s=>s&&siteFor(s.url)==="equip");
 export function groupSearches(searches){
   const groups=new Map();
   for(const entry of equipOnlySearches(searches)){
@@ -101,13 +76,13 @@ export function groupSearches(searches){
 }
 export function keywordURLs(keyword,site="equip"){
   const k=String(keyword||"").trim();
-  if(!k||k.length>120||!ordinaryGoods(k)||site!=="equip")return [];
+  if(!k||k.length>120||site!=="equip")return [];
   return [keywordURL(k,"equip")];
 }
 export function planSave(searches,rawURLs,name,uuid=()=>crypto.randomUUID()){
   if(!Array.isArray(rawURLs)||rawURLs.length<1||rawURLs.length!==1)throw Error("Choose a supported keyword or item search.");
   const urls=rawURLs.map(searchURL);
-  if(urls.some(url=>!url)||new Set(urls.map(siteFor)).size!==urls.length)throw Error("Choose a supported ordinary-goods item search.");
+  if(urls.some(url=>!url)||new Set(urls.map(siteFor)).size!==urls.length)throw Error("Choose a supported item search.");
   const existing=searches.filter(x=>urls.includes(x.url));
   const priorGroups=new Set(existing.map(groupKey));
   if(urls.length===1&&existing.length)throw Error("This search is already saved.");

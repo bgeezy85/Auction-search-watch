@@ -16,7 +16,8 @@ test("valid price and primary image are retained but old album image is ignored"
 test("missing or invalid metadata is unavailable, not fabricated",()=>{
   assert.equal(safeListingExtras({...item,currentBidCents:"25.50"},now).currentBidCents,null);
   assert.equal(safeListingExtras({...item,bidCheckedAt:null},now).currentBidCents,null);
-  assert.equal(safeListingExtras({...item,title:"Unidentified assorted lot"},now).currentBidCents,null);
+  assert.equal(safeListingExtras({...item,title:"Unidentified assorted lot"},now).currentBidCents,2550);
+  assert.equal(safeListingExtras({...item,title:"Ruger 10/22 rifle"},now).currentBidCents,2550);
   assert.equal(bidText(null),"Price unavailable");
 });
 

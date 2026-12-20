@@ -1,5 +1,5 @@
 // Executed in the inactive results tab; reads only public search result cards.
-export async function readResults(priorIds = [], maxWait = 18000, thermalPolicy = null) {
+export async function readResults(priorIds = [], maxWait = 18000) {
 
   // Only use city/region text printed inside the matching listing card.
   function listingCard(anchor){
@@ -63,17 +63,10 @@ export async function readResults(priorIds = [], maxWait = 18000, thermalPolicy 
     }
     return chosen;
   }
-  function ordinaryDetail(title){
-    const t=String(title||"").toLowerCase().replace(/[-_+]/g," ");
-    return /\b(?:desk|chair|sofa|couch|table|workbench|bookcase|bookshelf|dresser|nightstand|refrigerator|dishwasher|washing machine|microwave|toaster|stand mixer|sewing machine|air fryer|vacuum cleaner|computer monitor|laptop|3d printer|laser engraver|garden hose|lawn mower|planter|lamp|rug|wall art|coffee maker|cookware|glassware|housewares|tumbler|mug|lego|science activity kit)\b/i.test(t)
-      && !/\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|cartridges?|receivers?|magazines?|glock|ar 15|ak 47|9mm|300 blk|assorted|mixed lot|mystery)\b/i.test(t);
-  }
-  function listingExtras(anchor,title){
+  function listingExtras(anchor){
     const unavailable={currentBidCents:null,bidCheckedAt:null};
-    if(!ordinaryDetail(title))return unavailable;
     const card=listingCard(anchor);if(!card)return unavailable;
     const text=String(card.innerText||"").slice(0,5000);
-    if(/\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|cartridges?|receivers?|magazines?|glock|ar 15|ak 47|9mm|300 blk)\b/i.test(text.replace(/[-_+]/g," ")))return unavailable;
     // The current bid is either labelled or displayed on its own line beside a positive bid count.
     const values=new Set();
     const pattern=/\b(?:current|high(?:est)?)\s+bid\s*:?\s*\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?![\d.,])/gi;
@@ -110,17 +103,7 @@ export async function readResults(priorIds = [], maxWait = 18000, thermalPolicy 
     const candidates=[...new Set((card.innerText||"").split(/\n/).map(clean).filter(valid))];
     return candidates.length===1?candidates[0]:"";
   }
-  // Filter the broad thermal search before extracting any listing metadata.
-  // Count opaque per-check keys for excluded cards, never expose their item IDs.
-  function thermalOrdinary(title,url,card){
-    if(!card)return false;
-    const clean=v=>String(v||"").replace(/[-_+]/g," ");
-    let path;try{path=decodeURIComponent(new URL(url).pathname);}catch{return false;}
-    const t=clean(title),details=clean(card?.innerText||"");
-    return /\bthermal\b/i.test(t)&&new RegExp(thermalPolicy.positive,"i").test(t)&&
-      !new RegExp(thermalPolicy.excluded,"i").test(t+" "+clean(path)+" "+details);
-  }
-  const countKey=async id=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(thermalPolicy.salt+":"+id))),b=>b.toString(16).padStart(2,"0")).join("");
+  // Every search page is read in full; no keyword-level result filtering.
   const start = Date.now();
   const old = priorIds.join(",");
   let stableSince = 0, last = "";
@@ -131,27 +114,22 @@ export async function readResults(priorIds = [], maxWait = 18000, thermalPolicy 
     if(/(?:access denied|request blocked|verify (?:that )?you are human|security challenge|too many requests)/i.test(bodyText)&&!document.querySelector('[id^="itemCard-"]'))return {error:"Website access restricted. Automatic checks stopped.",blocked:true};
     const heading = [...document.querySelectorAll("main h1")].find(el => /^Items\s*\([\d,]+\)/i.test(el.textContent.trim()));
     const count = heading ? Number(heading.textContent.match(/\(([\d,]+)\)/)[1].replaceAll(",","")) : null;
-    let thermalQuery=false;
-    try{const p=new URL(location.href).searchParams;thermalQuery=[...p.getAll("searchText"),...p.getAll("q")].some(v=>v.trim().toLowerCase()==="thermal");}catch{}
-    if(thermalQuery!==!!thermalPolicy)return {error:"Search changed or household filter unavailable. Previous results retained."};
-    const map = new Map(),raw=new Set();
-    function record(id,link,title,card){
-      raw.add(id);
-      if(thermalQuery&&!thermalOrdinary(title,link.href,card))return;
-      map.set(id,{id,title:title.trim().slice(0,240),url:link.href,location:auctionLocation(link),house:auctionHouse(link),imageUrl:listingImage(link),...listingExtras(link,title)});
+    const map = new Map();
+    function record(id,link,title){
+      map.set(id,{id,title:title.trim().slice(0,240),url:link.href,location:auctionLocation(link),house:auctionHouse(link),imageUrl:listingImage(link),...listingExtras(link)});
     }
     for (const card of document.querySelectorAll('main [id^="itemCard-"]')) {
       const id = card.id.match(/^itemCard-(\d+)$/)?.[1];
       const link = [...card.querySelectorAll('a[href^="/item/"],a[href*="/item/"]')].find(a=>a.querySelector("h5,h4,h3")) || card.querySelector('a[href^="/item/"],a[href*="/item/"]');
       const title = link?.querySelector("h5,h4,h3")?.textContent || link?.textContent || link?.querySelector("img")?.alt;
-      if (id && link && title?.trim()) record(id,link,title,card);
+      if (id && link && title?.trim()) record(id,link,title);
     }
     // Alternate markup uses a heading within a link even if card IDs change.
-    if (!raw.size) for (const h of document.querySelectorAll("main a[href*='/item/'] h5, main a[href*='/item/'] h4, main a[href*='/item/'] h3")) {
+    if (!map.size) for (const h of document.querySelectorAll("main a[href*='/item/'] h5, main a[href*='/item/'] h4, main a[href*='/item/'] h3")) {
       const a=h.closest("a"), id = new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
-      if (id && h.textContent.trim()) record(id,a,h.textContent,listingCard(a));
+      if (id && h.textContent.trim()) record(id,a,h.textContent);
     }
-    const items=[...map.values()], pageKeys=thermalQuery?await Promise.all([...raw].map(countKey)):items.map(x=>x.id),signature=pageKeys.join(",");
+    const items=[...map.values()],signature=items.map(x=>x.id).join(",");
     // Match the existing navigation control for clearly everyday household searches.
     // No new selector/requests for ambiguous search terms or arbitrary filters.
     let householdPagination=false;
@@ -160,28 +138,28 @@ export async function readResults(priorIds = [], maxWait = 18000, thermalPolicy 
       const allowedKeys=new Set(["searchText","sorting","page","pageNumber","pagenumber","pageNum","pn"]);
       const term=String(params.get("searchText")||"").trim().toLowerCase();
       householdPagination=params.getAll("searchText").length===1&&[...params.keys()].every(k=>allowedKeys.has(k))&&
-        (/^(?:chairs?|desks?|sofas?|furniture|storage bins?|lego)$/.test(term)||(term==="thermal"&&thermalQuery));
+        /^(?:chairs?|desks?|sofas?|furniture|storage bins?|lego|thermal)$/.test(term);
     } catch {}
     const next = document.querySelector(householdPagination
       ? 'nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"],main a[role="button"][aria-label="Next page"]'
       : 'nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
-    const ready = count !== null && ((count===0 && !pageKeys.length) || (count>0 && pageKeys.length>0));
+    const ready = count !== null && ((count===0 && !items.length) || (count>0 && items.length>0));
     if (ready && (!old || signature !== old)) {
       if (signature !== last || !stableSince) {last=signature;stableSince=Date.now();}
-      if (Date.now()-stableSince >= 900) return {items,count,...(thermalQuery?{pageKeys}:{}),hasNext:!!next&&!next.disabled&&next.getAttribute("aria-disabled")!=="true"};
+      if (Date.now()-stableSince >= 900) return {items,count,hasNext:!!next&&!next.disabled&&next.getAttribute("aria-disabled")!=="true"};
     } else stableSince=0;
     await new Promise(r=>setTimeout(r,300));
   }
   return {error:"Results did not finish loading or the site layout changed. Try opening the search manually."};
 }
-export function advancePage(thermalApproved=false) {
+export function advancePage() {
   let householdPagination=false;
   try {
     const params=new URL(location.href).searchParams;
     const allowedKeys=new Set(["searchText","sorting","page","pageNumber","pagenumber","pageNum","pn"]);
     const term=String(params.get("searchText")||"").trim().toLowerCase();
     householdPagination=params.getAll("searchText").length===1&&[...params.keys()].every(k=>allowedKeys.has(k))&&
-      (/^(?:chairs?|desks?|sofas?|furniture|storage bins?|lego)$/.test(term)||(term==="thermal"&&thermalApproved));
+      /^(?:chairs?|desks?|sofas?|furniture|storage bins?|lego|thermal)$/.test(term);
   } catch {}
   const next=document.querySelector(householdPagination
     ? 'nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"],main a[role="button"][aria-label="Next page"]'

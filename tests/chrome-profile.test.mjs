@@ -41,3 +41,13 @@ test('older paired profiles retain only Equip-Bid and removed shortcuts cannot b
  assert.deepEqual(keywordURLs('workbench','hibid'),[]);
  assert.deepEqual(keywordURLs('workbench'),[keywordURL('workbench','equip')]);
 });
+test('firearm and ammunition keywords are accepted by search entry and profiles',()=>{
+ assert.ok(searchURL('https://www.equip-bid.com/item?searchText=Ruger+10%2F22&sorting=2'));
+ assert.equal(searchURL(keywordURL('9mm ammo')),keywordURL('9mm ammo'));
+ assert.deepEqual(keywordURLs('9mm ammo'),[keywordURL('9mm ammo')]);
+ const profile={format:'auction-watch-settings',version:1,groups:[{name:'Guns',searches:[{site:'equip',keyword:'rifle'}]}]};
+ assert.equal(readProfile(profile).groups[0].searches[0].keyword,'rifle');
+ const merged=mergeProfile([],readProfile(profile));
+ assert.equal(merged.added,1);assert.equal(new URL(merged.searches[0].url).searchParams.get('searchText'),'rifle');
+});
+

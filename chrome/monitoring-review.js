@@ -1,6 +1,6 @@
-import {isMonitored,ordinaryGoods} from "./core.js";
+import {isMonitored} from "./core.js";
 export function reviewCandidates(searches,{includePreviouslyPaused=false}={}){
-  return searches.filter(s=>s?.paused===true&&!s.accessBlocked&&isMonitored(s.url)&&ordinaryGoods(s.name||"")&&(includePreviouslyPaused||s.syncReviewPending===true));
+  return searches.filter(s=>s?.paused===true&&!s.accessBlocked&&isMonitored(s.url)&&(includePreviouslyPaused||s.syncReviewPending===true));
 }
 // Selection is explicit, never checked by default. The checkbox and dialog
 // affect saved preferences only, not the existing request queue or schedule.

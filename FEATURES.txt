@@ -6,7 +6,8 @@
 - Optional ZIP radius filter for Equip-Bid matches and app notifications.
 - Independent monitoring and phone-notification switches for Equip-Bid.
 - Clear new indicators, rename, pause and delete saved search groups.
-- No bidding, purchasing, credentials or restricted weapons monitoring.
+- No bidding, purchasing or credentials. All keyword topics are monitored,
+  including firearms and ammunition.
 
 
 - Dark/light/system appearance, compact Searches, Settings and Sync tabs.

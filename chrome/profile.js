@@ -1,4 +1,4 @@
-import {groupSearches,siteFor,searchURL,ordinaryGoods,keywordURL,planSave,equipOnlySearches} from './core.js';
+import {groupSearches,siteFor,searchURL,keywordURL,planSave,equipOnlySearches} from './core.js';
 export const PROFILE_FORMAT='auction-watch-settings';
 export const THEMES=['system','light','dark'];
 export const themeValue=x=>THEMES.includes(x)?x:'system';
@@ -6,9 +6,9 @@ function term(url){
   const normalized=searchURL(url);
   if(!normalized)return null;
   const p=new URL(normalized),site=siteFor(normalized),keyword=(p.searchParams.get("searchText")||"").trim();
-  return keyword&&keyword.length<=120&&!keyword.includes("://")&&ordinaryGoods(keyword)?{site,keyword}:null;
+  return keyword&&keyword.length<=120&&!keyword.includes("://")?{site,keyword}:null;
 }
-const cleanName=(s,fallback)=>typeof s==='string'&&s.trim()&&ordinaryGoods(s)?s.trim().slice(0,80):fallback;
+const cleanName=(s,fallback)=>typeof s==='string'&&s.trim()?s.trim().slice(0,80):fallback;
 const signature=x=>x.site+'|'+x.keyword.toLowerCase();
 export function makeProfile(searches,theme,area){
   const groups=groupSearches(searches).map(g=>{
@@ -26,7 +26,7 @@ export function readProfile(raw){
     const searches=g.searches.filter(s=>s?.site!=="hibid").map(s=>{
       if(!s||s.site!=="equip"||typeof s.keyword!=='string')throw Error('Invalid search.');
       const keyword=s.keyword.trim();
-      if(!keyword||keyword.length>120||keyword.includes('://')||!ordinaryGoods(keyword))throw Error('File contains an unsupported search. Nothing was imported.');
+      if(!keyword||keyword.length>120||keyword.includes('://'))throw Error('File contains an unsupported search. Nothing was imported.');
       return {site:s.site,keyword};
     });
     if(new Set(searches.map(s=>s.site)).size!==searches.length)throw Error('Invalid search group.');

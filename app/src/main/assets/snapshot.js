@@ -61,17 +61,10 @@
     }
     return chosen;
   }
-  function ordinaryDetail(title){
-    const t=String(title||"").toLowerCase().replace(/[-_+]/g," ");
-    return /\b(?:desk|chair|sofa|couch|table|workbench|bookcase|bookshelf|dresser|nightstand|refrigerator|dishwasher|washing machine|microwave|toaster|stand mixer|sewing machine|air fryer|vacuum cleaner|computer monitor|laptop|3d printer|laser engraver|garden hose|lawn mower|planter|lamp|rug|wall art|coffee maker|cookware|glassware|housewares|tumbler|mug|lego|science activity kit)\b/i.test(t)
-      && !/\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|cartridges?|receivers?|magazines?|glock|ar 15|ak 47|9mm|300 blk|assorted|mixed lot|mystery)\b/i.test(t);
-  }
-  function listingExtras(anchor,title){
+  function listingExtras(anchor){
     const unavailable={currentBidCents:null,bidCheckedAt:null};
-    if(!ordinaryDetail(title))return unavailable;
     const card=listingCard(anchor);if(!card)return unavailable;
     const text=String(card.innerText||"").slice(0,5000);
-    if(/\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|cartridges?|receivers?|magazines?|glock|ar 15|ak 47|9mm|300 blk)\b/i.test(text.replace(/[-_+]/g," ")))return unavailable;
     // The current bid is either labelled or displayed on its own line beside a positive bid count.
     const values=new Set();
     const pattern=/\b(?:current|high(?:est)?)\s+bid\s*:?\s*\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?![\d.,])/gi;
@@ -123,7 +116,7 @@
     for(const a of main.querySelectorAll("a[href*='/item/']")){
       try {
         const title=a.querySelector("h5,h4,h3")?.textContent?.trim(),id=new URL(a.href).pathname.match(/-(\d+)\/?$/)?.[1];
-        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a),house:auctionHouse(a),imageUrl:listingImage(a),...listingExtras(a,title)});
+        if(id&&title)map.set(id,{id,title:title.slice(0,240),url:a.href,location:auctionLocation(a),house:auctionHouse(a),imageUrl:listingImage(a),...listingExtras(a)});
       }catch{}
     }
     empty=count===0;

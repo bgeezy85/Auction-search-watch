@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     void add(){
         List<String> urls=Store.searchUrls(input.getText().toString(),"Equip-Bid");
-        if(urls.isEmpty()){toast("Enter an ordinary-goods keyword or supported item search URL.");return;}
+        if(urls.isEmpty()){toast("Enter a keyword or supported item search URL.");return;}
         JSONArray a=Store.array(p,"searches");List<String> ids;
         try{ids=Store.saveGroup(a,urls,Store.name(urls.get(0)));}catch(IllegalArgumentException e){toast(e.getMessage());return;}
         Store.put(p,"searches",a);
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
     private boolean reviewEligible(JSONObject item){
         if(item==null||!item.optBoolean("paused")||item.optBoolean("accessBlocked"))return false;
         String url=item.optString("url");
-        return Store.automaticAllowed(url)&&Store.search(url,"")!=null&&Store.ordinary(item.optString("name"));
+        return Store.automaticAllowed(url)&&Store.search(url,"")!=null;
     }
     private void showMonitoringReview(boolean includePreviouslyPaused){
         if(!foreground||reviewShowing||isFinishing()||!p.getBoolean("automatic",true)||p.getBoolean("equipAccessHold",false))return;
