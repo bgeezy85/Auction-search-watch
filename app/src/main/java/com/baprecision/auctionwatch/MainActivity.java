@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
         LinearLayout hiPanel=panel();hiPanel.addView(text("HiBid",17,true));hiPanel.addView(text("Manual search shortcuts. Automatic collection is not available.",13,false));hiPanel.addView(button("Open saved HiBid searches",this::openHiBidHelp));
         root=screens[2];
         LinearLayout sync=panel();sync.addView(text("Transfer settings",18,true));
-        sync.addView(text("Move saved ordinary-goods keywords, ZIP radius and theme between Chrome and Android. This is manual sync using a settings file.",14,false));
+        sync.addView(text("Move saved keywords, ZIP radius and theme between Chrome and Android. This is manual sync using a settings file.",14,false));
         sync.addView(button("Export settings file",this::exportProfile));sync.addView(button("Import settings file",this::importProfile));
         TextView hint=text("Imports add new keyword searches paused. Existing searches, result history and notification preferences remain on this device. Website-specific filters are not transferred.",13,false);hint.setTextColor(palette.muted);sync.addView(hint);
         root=screens[0];
@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     void add(){
         List<String> urls=Store.searchUrls(input.getText().toString(),site.getSelectedItem().toString());
-        if(urls.isEmpty()){toast("Enter an ordinary-goods keyword or supported item search URL.");return;}
+        if(urls.isEmpty()){toast("Enter a keyword or supported item search URL.");return;}
         JSONArray a=Store.array(p,"searches");List<String> ids;
         try{ids=Store.saveGroup(a,urls,Store.name(urls.get(0)));}catch(IllegalArgumentException e){toast(e.getMessage());return;}
         Store.put(p,"searches",a);

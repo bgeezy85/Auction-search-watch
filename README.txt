@@ -14,9 +14,11 @@ or email contents. HiBid location filters and email settings are managed
 directly on HiBid. HiBid's daily digest is not imported into app results.
 
 Equip-Bid: monitor permitted public searches; explicit access denial pauses
-monitoring rather than attempting to bypass restrictions. Manual and
-background checks use an internal WebView, follow ordinary available search
-pages, and retain prior baselines on incomplete scans. Search area filters
-apply to app results/alerts using approximate offline US postal/city centroid
-distance. Results have main photos when provided, auction-house grouping,
-distance/title sorting, site location and new-match indicators.
+monitoring rather than attempting to bypass restrictions. All keyword topics
+are supported, including firearms, ammunition and other previously excluded
+categories. Manual and background checks use an internal WebView, follow
+ordinary available search pages, and retain prior baselines on incomplete
+scans. Search area filters apply to app results/alerts using approximate
+offline US postal/city centroid distance. Results have main photos when
+provided, auction-house grouping, distance/title sorting, site location and
+new-match indicators.

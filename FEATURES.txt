@@ -1,4 +1,4 @@
-- 100 saved ordinary-goods search groups; Equip-Bid monitoring and HiBid shortcuts.
+- 100 saved search groups; Equip-Bid monitoring and HiBid shortcuts.
 - HiBid official saved-search alert setup guide and one-tap manual links.
 - No automated requests, image downloads or result extraction from HiBid.
 - Equip-Bid checks stop when website access is denied.
@@ -8,4 +8,5 @@
 - Optional ZIP radius filter for Equip-Bid matches and app notifications.
 - Independent monitoring and phone-notification switches for Equip-Bid.
 - Clear new indicators, rename, pause and delete saved search groups.
-- No bidding, purchasing, credentials or restricted weapons monitoring.
+- No bidding, purchasing or credentials. All keyword topics are monitored,
+  including firearms and ammunition.
