@@ -133,7 +133,19 @@ export async function readResults(priorIds = [], maxWait = 18000) {
       if (id && h.textContent.trim()) map.set(id,{id,title:h.textContent.trim().slice(0,240),url:a.href,location:auctionLocation(a),house:auctionHouse(a),imageUrl:listingImage(a),...listingExtras(a,h.textContent)});
     }
     const items=[...map.values()], signature=items.map(x=>x.id).join(",");
-    const next = document.querySelector('nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
+    // Match the existing navigation control for clearly everyday household searches.
+    // No new selector/requests for ambiguous search terms or arbitrary filters.
+    let householdPagination=false;
+    try {
+      const params=new URL(location.href).searchParams;
+      const allowedKeys=new Set(["searchText","sorting","page","pageNumber","pagenumber","pageNum","pn"]);
+      const term=String(params.get("searchText")||"").trim().toLowerCase();
+      householdPagination=params.getAll("searchText").length===1&&[...params.keys()].every(k=>allowedKeys.has(k))&&
+        /^(?:chairs?|desks?|sofas?|furniture|storage bins?|lego)$/.test(term);
+    } catch {}
+    const next = document.querySelector(householdPagination
+      ? 'nav[aria-label="Go to page"] button[aria-label="Next"],nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]'
+      : 'nav[aria-label="Pagination"] button[aria-label="Next page"],button[aria-label="Next page"]');
     const ready = count !== null && ((count===0 && !items.length) || (count>0 && items.length>0));
     if (ready && (!old || signature !== old)) {
       if (signature !== last || !stableSince) {last=signature;stableSince=Date.now();}

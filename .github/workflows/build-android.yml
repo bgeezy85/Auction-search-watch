@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test Chrome source and settings compatibility
         run: |
-          node --test tests/chrome-profile.test.mjs tests/sync-server.test.mjs tests/results-cache.test.mjs tests/monitoring-review.test.mjs tests/listing-extras.test.mjs
+          node --test tests/chrome-profile.test.mjs tests/sync-server.test.mjs tests/results-cache.test.mjs tests/monitoring-review.test.mjs tests/listing-extras.test.mjs tests/chrome-pagination.test.mjs
           for f in chrome/*.js; do node --input-type=module --check < "$f"; done
       - name: Prepare offline postal data and Chrome ZIP
         run: |
@@ -75,10 +75,10 @@ jobs:
           mkdir -p chrome/geo deliverables
           cp app/src/main/assets/geo_index.tsv app/src/main/assets/geo_attribution.txt chrome/geo/
           cp -r chrome Auction_Search_Watch
-          zip -q -r deliverables/Auction_Search_Watch_Chrome_v1.4.2.9.zip Auction_Search_Watch
+          zip -q -r deliverables/Auction_Search_Watch_Chrome_v1.4.2.10.zip Auction_Search_Watch
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_Chrome_v1.4.2.9
-          path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.9.zip
+          name: Auction_Search_Watch_Chrome_v1.4.2.10
+          path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.10.zip
           if-no-files-found: error
 
