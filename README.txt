@@ -1,4 +1,4 @@
-AUCTION SEARCH WATCH 1.4.2.4 (ANDROID AND CHROME)
+AUCTION SEARCH WATCH 1.4.2.13 (ANDROID AND CHROME)
 Personal installation ID com.baprecision.auctionwatch.personal.
 Install with the retained personal signing key to preserve saved searches.
 
@@ -21,7 +21,7 @@ new-match indicators.
 V1.4.2.4 REFRESH
 Based on the original v1.4.2 commit; the later safeguards are retained.
 Keyword filtering, including the broad-thermal household filter, is removed:
-every reported result is kept. Android versionCode 14 preserves upgrade
+every reported result is kept. Android versionCode 20 preserves upgrade
 compatibility with previous personal APKs when signed with the same private key.
 Dark appearance defaults to dark for new preferences; choose System or
 Light from Settings. Search entry is collapsible; existing searches and
