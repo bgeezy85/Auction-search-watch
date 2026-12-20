@@ -39,16 +39,17 @@ test("disabled last-page control is not followed",async()=>{
 test("existing layout continues working",async()=>{
   assert.equal((await read({layout:"legacy"})).hasNext,true);
 });
-test("ambiguous queries and extra filters do not use the expanded recognition",async()=>{
-  assert.equal((await read({query:"Unidentified assorted lot"})).hasNext,false);
-  assert.equal((await read({extra:"&q=other"})).hasNext,false);
+test("every query shape uses the expanded navigation control",async()=>{
+  assert.equal((await read({query:"Unidentified assorted lot"})).hasNext,true);
+  assert.equal((await read({extra:"&q=other"})).hasNext,true);
+  assert.equal((await read({extra:"&categoryId=7&custom=x"})).hasNext,true);
 });
 
 test("next-page action handles the verified link control only for household searches",async()=>{
   assert.deepEqual(await read({advance:true}),{advanced:true,clicked:1});
   assert.deepEqual(await read({advance:true,ariaDisabled:true}),{advanced:false,clicked:0});
-  assert.deepEqual(await read({advance:true,query:"Unidentified assorted lot"}),{advanced:false,clicked:0});
-  assert.deepEqual(await read({advance:true,extra:"&q=other"}),{advanced:false,clicked:0});
+  assert.deepEqual(await read({advance:true,query:"Unidentified assorted lot"}),{advanced:true,clicked:1});
+  assert.deepEqual(await read({advance:true,extra:"&q=other"}),{advanced:true,clicked:1});
 });
 test("previous desktop button fallback still works for the household search",async()=>{
   assert.equal((await read({layout:"desktop"})).hasNext,true);
@@ -70,7 +71,7 @@ test("single broad thermal search reads all four pages and keeps every listing",
   assert.equal(keys.size,136);
   assert.ok(found.length>0);
   assert.deepEqual(await read({query:"Thermal",advance:true}),{advanced:true,clicked:1});
-  assert.deepEqual(await read({query:"Thermal",extra:"&q=other",advance:true}),{advanced:false,clicked:0});
+  assert.deepEqual(await read({query:"Thermal",extra:"&q=other",advance:true}),{advanced:true,clicked:1});
 });
 test("thermal results are no longer filtered from saved data",()=>{
   const item=(title,id)=>({id:String(id),title,url:"https://www.equip-bid.com/item/"+title.toLowerCase().replace(/[^a-z0-9]+/g,"-")+"-"+id});

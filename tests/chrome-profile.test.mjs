@@ -51,3 +51,13 @@ test('firearm and ammunition keywords are accepted by search entry and profiles'
  assert.equal(merged.added,1);assert.equal(new URL(merged.searches[0].url).searchParams.get('searchText'),'rifle');
 });
 
+test('search parameters are not restricted: long keywords, http links and non-item paths',()=>{
+ const long='a very long keyword '.repeat(12).trim();
+ assert.deepEqual(keywordURLs(long),[keywordURL(long)]);
+ const norm=u=>{const x=new URL(searchURL(u));return x.origin+x.pathname+'|'+x.searchParams.get('searchText');};
+ assert.equal(norm('http://www.equip-bid.com/item?searchText=gun&sorting=2'),'https://www.equip-bid.com/item|gun');
+ assert.equal(norm('https://www.equip-bid.com/seller/42?searchText=gun'),'https://www.equip-bid.com/item|gun');
+ assert.equal(searchURL('https://www.equip-bid.com/item?searchText=gun&categoryId=7&page=3').includes('categoryId=7'),true);
+ assert.equal(searchURL('https://www.equip-bid.com/item?searchText=gun&page=3').includes('page=3'),false);
+});
+

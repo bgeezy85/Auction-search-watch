@@ -5,7 +5,7 @@ export const isMonitored = url => siteFor(url) === "equip" && !!searchURL(url);
 export function siteFor(raw) {
   try {
     const u=new URL(raw);
-    if(u.protocol!=="https:"||u.port||u.username||u.password)return null;
+    if((u.protocol!=="https:"&&u.protocol!=="http:")||u.port||u.username||u.password)return null;
     if(HOSTS.has(u.hostname))return "equip";
   }catch{}
   return null;
@@ -15,8 +15,7 @@ export function searchURL(raw) {
   try {
     const u=new URL(raw),site=siteFor(raw);
     if(!site)return null;
-    if(site==="equip"&&!/^\/item\/?$/.test(u.pathname))return null;
-    if(site==="equip")u.pathname="/item";
+    u.protocol="https:";u.pathname="/item";
     u.hash="";
     for(const p of ["page","pageNumber","pagenumber","pageNum","pn"])u.searchParams.delete(p);
     return u.href;
@@ -76,7 +75,7 @@ export function groupSearches(searches){
 }
 export function keywordURLs(keyword,site="equip"){
   const k=String(keyword||"").trim();
-  if(!k||k.length>120||site!=="equip")return [];
+  if(!k||site!=="equip")return [];
   return [keywordURL(k,"equip")];
 }
 export function planSave(searches,rawURLs,name,uuid=()=>crypto.randomUUID()){

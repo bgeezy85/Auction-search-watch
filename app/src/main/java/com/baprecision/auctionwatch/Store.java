@@ -32,46 +32,41 @@ final class Store {
     }
     static void put(SharedPreferences p,String key,JSONArray a){p.edit().putString(key,a.toString()).apply();}
     static String site(String raw){
-        try {Uri u=Uri.parse(raw);String h=u.getHost();if(!"https".equals(u.getScheme())||h==null||u.getPort()!=-1||u.getUserInfo()!=null)return "";
+        try {Uri u=Uri.parse(raw);String h=u.getHost();if(!("https".equals(u.getScheme())||"http".equals(u.getScheme()))||h==null||u.getPort()!=-1||u.getUserInfo()!=null)return "";
             if(Arrays.asList("equip-bid.com","www.equip-bid.com","ebauction.com","www.ebauction.com").contains(h))return "Equip-Bid";
         }catch(Exception ignored){}return "";
     }
     static String search(String text,String site){
         String t=text.trim();if(t.isEmpty())return null;
-        if(!t.startsWith("https://")){
+        if(!t.contains("://")){
             return Uri.parse("https://www.equip-bid.com/item").buildUpon().appendQueryParameter("searchText",t).appendQueryParameter("sorting","2").build().toString();
         }
         try{
-            Uri u=Uri.parse(t);String s=site(t),path=u.getPath();
-            if(!s.equals("Equip-Bid")||path==null||!path.matches("/item/?"))return null;
-            Uri.Builder b=u.buildUpon().fragment(null).clearQuery();
+            Uri u=Uri.parse(t);String s=site(t);
+            if(!s.equals("Equip-Bid"))return null;
+            Uri.Builder b=u.buildUpon().scheme("https").path("/item").fragment(null).clearQuery();
             for(String k:u.getQueryParameterNames())if(!Arrays.asList("page","pageNumber","pageNum","pn","pagenumber").contains(k)){
                 for(String v:u.getQueryParameters(k))b.appendQueryParameter(k,v);
             }return b.build().toString();
         }catch(Exception e){return null;}
     }
+    private static String searchTerm(String url){
+        Uri u=Uri.parse(url);String q=u.getQueryParameter("searchText");
+        return q!=null?q:u.getQueryParameter("q")!=null?u.getQueryParameter("q"):"";
+    }
     static boolean sameSearch(String expected,String actual){
         try {
-            if(site(expected).isEmpty()||site(actual).isEmpty())return false;
             String a=search(expected,""),b=search(actual,"");
-            if(a==null||b==null||!site(a).equals(site(b)))return false;
-            Uri x=Uri.parse(a),y=Uri.parse(b);
-            if(!x.getPath().replaceAll("/+$","").equals(y.getPath().replaceAll("/+$","")))return false;
-            for(String k:x.getQueryParameterNames()){
-                List<String> want=new ArrayList<>(x.getQueryParameters(k)),got=new ArrayList<>(y.getQueryParameters(k));
-                Collections.sort(want);Collections.sort(got);if(!want.equals(got))return false;
-            }
-            return true;
+            return a!=null&&b!=null&&site(a).equals(site(b))&&searchTerm(a).equalsIgnoreCase(searchTerm(b));
         }catch(Exception e){return false;}
     }
     static List<String> searchUrls(String text,String selection){
         String input=text.trim();
         if(input.isEmpty()||input.length()>2000)return Collections.emptyList();
-        if(input.startsWith("https://")) {
+        if(input.contains("://")) {
             String url=search(input,"");
             return url==null?Collections.emptyList():Collections.singletonList(url);
         }
-        if(input.length()>120||input.contains("://"))return Collections.emptyList();
         String url=search(input,selection);return url==null?Collections.emptyList():Collections.singletonList(url);
     }
     static String groupKey(JSONObject x){String id=x.optString("groupId");return id.isEmpty()?x.optString("id"):id;}

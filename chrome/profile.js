@@ -6,7 +6,7 @@ function term(url){
   const normalized=searchURL(url);
   if(!normalized)return null;
   const p=new URL(normalized),site=siteFor(normalized),keyword=(p.searchParams.get("searchText")||"").trim();
-  return keyword&&keyword.length<=120&&!keyword.includes("://")?{site,keyword}:null;
+  return keyword&&!keyword.includes("://")?{site,keyword}:null;
 }
 const cleanName=(s,fallback)=>typeof s==='string'&&s.trim()?s.trim().slice(0,80):fallback;
 const signature=x=>x.site+'|'+x.keyword.toLowerCase();
@@ -26,7 +26,7 @@ export function readProfile(raw){
     const searches=g.searches.filter(s=>s?.site!=="hibid").map(s=>{
       if(!s||s.site!=="equip"||typeof s.keyword!=='string')throw Error('Invalid search.');
       const keyword=s.keyword.trim();
-      if(!keyword||keyword.length>120||keyword.includes('://'))throw Error('File contains an unsupported search. Nothing was imported.');
+      if(!keyword||keyword.includes('://'))throw Error('File contains an unsupported search. Nothing was imported.');
       return {site:s.site,keyword};
     });
     if(new Set(searches.map(s=>s.site)).size!==searches.length)throw Error('Invalid search group.');
