@@ -45,14 +45,35 @@ export function safeImage(raw) {
 export function allowedListing(item) {
   return !!item && ordinaryGoods(item.title) && !!safeListing(item.url,item.url);
 }
+// A broad thermal keyword is limited to clearly identifiable everyday products.
+export const THERMAL_HOUSEHOLD_POLICY=Object.freeze({
+  positive:String.raw`\b(?:blankets?|throws?|quilts?|comforters?|curtains?|drapes?|window shades?|blinds?|laminators?|laminating(?: sheets?| pouches?| film)?|label printers?|receipt printers?|thermal printers?|label rolls?|receipt rolls?|printer paper|thermal paper|shipping labels?|label paper|tumblers?|mugs?|cups?|water bottles?|flasks?|food containers?|cookware|cook(?:ing)? pots?|casseroles?|saucepans?|frying pans?|lunch bags?|food delivery bags?|insulated bags?|cooler bags?|coolers?|underwear|baselayers?|base layers?|leggings|shirts?|sweaters?|jackets?|coats?|pants|socks|gloves?|mittens?|beanies?|hats?|scarves|thermal wear|wall insulation|attic insulation|window insulation|insulating film|weather stripping|foam boards?|heat transfer paper|thermal paste|thermal pads?|hair brushes?|heat protectant)\b`,
+  excluded:String.raw`\b(?:firearms?|guns?|ammunition|ammo|rifles?|shotguns?|pistols?|revolvers?|handguns?|suppressors?|silencers?|weapons?|explosives?|grenades?|crossbows?|switchblades?|brass knuckles|tactical|military|hunting|shooting|optics?|scopes?|sights?|imagers?|imaging|infrared cameras?|cameras?|night vision|monoculars?|binoculars?|rangefinders?|targeting|target acquisition|receivers?|magazines?|cartridges?|glock|ar 15|ak 47|9mm|300 blk|assorted|mixed lot|mystery|unidentified)\b`
+});
+export function isThermalSearch(raw){
+  try{const p=new URL(raw).searchParams;return [...p.getAll("searchText"),...p.getAll("q")].some(v=>v.trim().toLowerCase()==="thermal");}catch{return false;}
+}
+export function thermalHouseholdListing(item){
+  if(!allowedListing(item))return false;
+  const clean=s=>String(s||"").replace(/[-_+]/g," ");
+  let pathname;
+  try{pathname=decodeURIComponent(new URL(item.url).pathname);}catch{return false;}
+  const title=clean(item.title);
+  return /\bthermal\b/i.test(title)&&new RegExp(THERMAL_HOUSEHOLD_POLICY.positive,"i").test(title)&&
+    !new RegExp(THERMAL_HOUSEHOLD_POLICY.excluded,"i").test(title+" "+clean(pathname));
+}
+export function searchListingAllowed(item,url){
+  return allowedListing(item)&&(!isThermalSearch(url)||thermalHouseholdListing(item));
+}
 export function compare(previous,found,now=Date.now()){
   const old=new Set(previous.seen||[]);
-  const prior=new Map((previous.latest||[]).filter(allowedListing).map(item=>[item.id,item]));
-  const unique=[...new Map(found.filter(allowedListing).map(item=>[item.id,{...item,imageUrl:safeImage(item.imageUrl)||safeImage(prior.get(item.id)?.imageUrl)}])).values()];
+  const eligible=item=>searchListingAllowed(item,previous.url);
+  const prior=new Map((previous.latest||[]).filter(eligible).map(item=>[item.id,item]));
+  const unique=[...new Map(found.filter(eligible).map(item=>[item.id,{...item,imageUrl:safeImage(item.imageUrl)||safeImage(prior.get(item.id)?.imageUrl)}])).values()];
   const fresh=previous.initialized?unique.filter(item=>!old.has(item.id)):[];
   const current=new Map(unique.map(x=>[x.id,x]));
   const seen=[...current.keys(),...[...old].filter(id=>!current.has(id)).slice(0,3000)];
-  const unread=[...fresh.map(item=>({...item,discoveredAt:now})),...(previous.unread||[]).filter(allowedListing).map(item=>({...item,...(current.get(item.id)||{})}))];
+  const unread=[...fresh.map(item=>({...item,discoveredAt:now})),...(previous.unread||[]).filter(eligible).map(item=>({...item,...(current.get(item.id)||{})}))];
   return {seen,unread:[...new Map(unread.map(item=>[item.id,item])).values()],fresh,latest:unique,initialized:true};
 }
 export function enqueue(queue,ids,manual=false){
@@ -64,7 +85,11 @@ export function enqueue(queue,ids,manual=false){
 // Retain existing group IDs so upgrades preserve saved Equip-Bid history.
 // Existing records without a groupId retain their identity and history.
 export const groupKey = s => s.groupId || s.id;
-export const equipOnlySearches = searches => searches.filter(s=>s&&siteFor(s.url)==="equip");
+export const equipOnlySearches = searches => searches.filter(s=>s&&siteFor(s.url)==="equip").map(s=>{
+  if(!isThermalSearch(s.url))return s;
+  const latest=(s.latest||[]).filter(thermalHouseholdListing),unread=(s.unread||[]).filter(thermalHouseholdListing);
+  return {...s,latest,unread,lastCount:latest.length};
+});
 export function groupSearches(searches){
   const groups=new Map();
   for(const entry of equipOnlySearches(searches)){

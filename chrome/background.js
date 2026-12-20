@@ -1,5 +1,5 @@
 import {exchange,endpoint,SYNC_ALARM} from "./auto-sync.js";
-import { searchURL, safeListing, compare, INTERVALS, isMonitored, safeImage, ordinaryGoods, siteName, siteFor, enqueue, groupKey, planSave, equipOnlySearches } from "./core.js";
+import { searchURL, safeListing, compare, INTERVALS, isMonitored, safeImage, ordinaryGoods, siteName, siteFor, enqueue, groupKey, planSave, equipOnlySearches, isThermalSearch, thermalHouseholdListing, THERMAL_HOUSEHOLD_POLICY } from "./core.js";
 import {DEFAULT_AREA,getIndex,areaFor,validateArea} from "./geo.js";
 import {makeProfile,readProfile,mergeProfile,themeValue} from "./profile.js";
 import {safeListingExtras} from "./listing-extras.js";
@@ -66,25 +66,29 @@ async function scan(search, tabId) {
   if(!isMonitored(target))throw Error("Automatic checks are only available for permitted Equip-Bid searches.");
   await chrome.tabs.update(tabId,{url:target,active:false});
   await waitTab(tabId);
+  const thermal=isThermalSearch(target),thermalPolicy=thermal?{...THERMAL_HOUSEHOLD_POLICY,salt:crypto.randomUUID()}:null;
   let all=[], previous=[], rawIds=new Set(), signatures=new Set(), expected=null, page=0;
   for(;;){
     const current=await chrome.tabs.get(tabId);
     if(current.active)throw Error("Search tab is now in use. Check again later.");
     if(!isMonitored(current.url)){const e=Error("Unexpected redirect. Automatic checks stopped.");e.blocked=true;throw e;}
-    const [{result}]=await chrome.scripting.executeScript({target:{tabId},func:readResults,args:[previous]});
+    const [{result}]=await chrome.scripting.executeScript({target:{tabId},func:readResults,args:[previous,18000,thermalPolicy]});
     if(!result || result.error){
       const error=Error(result?.error||"Couldn't read the results.");
       error.blocked=!!result?.blocked;throw error;
     }
     page++;
-    previous=result.items.map(x=>x.id);
+    if(thermal&&!Array.isArray(result.pageKeys))throw Error("Household result validation unavailable. Previous results retained.");
+    previous=thermal?result.pageKeys:result.items.map(x=>x.id);
+    if(thermal)for(const key of previous){if(typeof key!=="string"||! /^[0-9a-f]{64}$/.test(key))throw Error("Household result validation unavailable. Previous results retained.");rawIds.add(key);}
     const signature=previous.join(",");
     if(signatures.has(signature))throw Error("Pagination repeated. Previous results retained.");
     signatures.add(signature);
     if(expected===null)expected=result.count;
     if(result.count!==null&&result.count!==expected)throw Error("Result count changed during the search. Previous results retained.");
     for(const item of result.items){
-      rawIds.add(item.id);
+      if(!thermal)rawIds.add(item.id);
+      if(thermal&&!thermalHouseholdListing(item))continue;
       const listing=safeListing(item.url,current.url);
       if(listing && listing.id===item.id && ordinaryGoods(item.title) && siteFor(listing.url)==="equip")all.push({...listing,title:item.title,location:String(item.location||"").slice(0,90),house:String(item.house||"").slice(0,160),imageUrl:safeImage(item.imageUrl),...safeListingExtras({...item,url:listing.url})});
     }
@@ -100,7 +104,7 @@ async function scan(search, tabId) {
     const state=await read();
     if(!state.queue.some(x=>x.id===search.id)||state.equipBlocked)throw Error("Search stopped.");
     const t=await chrome.tabs.get(tabId);if(t.active)throw Error("Search tab is now in use.");
-    const [{result:advanced}]=await chrome.scripting.executeScript({target:{tabId},func:advancePage});
+    const [{result:advanced}]=await chrome.scripting.executeScript({target:{tabId},func:advancePage,args:[thermal]});
     if(!advanced)throw Error("Next page could not be opened. Previous results retained.");
     await waitTab(tabId);
   }

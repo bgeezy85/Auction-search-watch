@@ -75,10 +75,10 @@ jobs:
           mkdir -p chrome/geo deliverables
           cp app/src/main/assets/geo_index.tsv app/src/main/assets/geo_attribution.txt chrome/geo/
           cp -r chrome Auction_Search_Watch
-          zip -q -r deliverables/Auction_Search_Watch_Chrome_v1.4.2.11.zip Auction_Search_Watch
+          zip -q -r deliverables/Auction_Search_Watch_Chrome_v1.4.2.12.zip Auction_Search_Watch
       - uses: actions/upload-artifact@v4
         with:
-          name: Auction_Search_Watch_Chrome_v1.4.2.11
-          path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.11.zip
+          name: Auction_Search_Watch_Chrome_v1.4.2.12
+          path: deliverables/Auction_Search_Watch_Chrome_v1.4.2.12.zip
           if-no-files-found: error
 
